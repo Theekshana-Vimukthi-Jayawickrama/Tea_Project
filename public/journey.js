@@ -4,7 +4,7 @@ const world=new Image();world.src='assets/opening.webp';
 const harvest=new Image();harvest.src='assets/tea-harvest-detail.webp';
 const patch={x:1722,y:375,w:450,h:260};
 const actionPatch={x:1722+850*450/1650,y:375+385*260/953,w:600*450/1650,h:350*260/953};
-const imageAsset=(name)=>{const img=new Image();img.src='assets/'+name+'.webp';return img;};
+const imageAsset=(name,format='webp')=>{const img=new Image();img.src='assets/'+name+'.'+format;return img;};
 const waterfall=imageAsset('waterfall-current');
 const ridgeCloud=imageAsset('ridge-cloud');
 const ridge={x:606,y:156,w:305,h:112};
@@ -180,7 +180,10 @@ const pickPoses=[0,1,1,2,3,4,5,5,6,7,7,8];
 const pickBeats=[0,2,4,8,9,11,12,16,19,20,23,24,28,29,30,31,32,33,35,36,40,44,45,46,47];
 function pickerView(progress){
  pickerSequence??=imageAsset('harvest-picker-sequence');
- pickerMotion??=imageAsset('harvest-picker-smooth');
+ if(!pickerMotion){
+  pickerMotion=imageAsset('harvest-picker-detail','avif');
+  pickerMotion.onerror=()=>{pickerMotion=imageAsset('harvest-picker-smooth');};
+ }
  if(progress<1.04||!pickerSequence.naturalWidth)return;
  if(lastPickProgress===undefined){
   pickPhase=clamp((progress-1.04)/.19);lastPickScroll=time;
@@ -577,7 +580,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['pluck',1.40],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['harvest-smile',1.28],['pluck',1.40],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
