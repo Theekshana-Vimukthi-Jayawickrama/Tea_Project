@@ -202,7 +202,7 @@ const pickBeats=[0,2,4,8,9,11,12,16,19,20,23,24,28,29,30,31,32,33,35,36,40,44,45
 function pickerView(progress){
  pickerSequence??=imageAsset('harvest-picker-sequence');
  if(!pickerMotion){
-  pickerMotion=imageAsset('harvest-picker-detail','avif');
+  pickerMotion=imageAsset('harvest-picker-native','avif');
   pickerMotion.onerror=()=>{pickerMotion=imageAsset('harvest-picker-smooth');};
  }
  if(progress<1.04||!pickerSequence.naturalWidth)return;
@@ -216,6 +216,9 @@ function pickerView(progress){
  lastPickProgress=progress;pickTime=time;
  const cycle=(pickPhase%1+1)%1;
  if(pickerMotion.naturalWidth){
+  if(pickerMotion.src.endsWith('.avif')){
+   return {picker:true,image:pickerMotion,grid:4,frame:Math.floor(cycle*16),opacity:1};
+  }
   let frame=0;
   while(frame<pickBeats.length-1&&pickBeats[frame+1]<=cycle*48)frame++;
   return {picker:true,image:pickerMotion,grid:5,frame,opacity:1};
@@ -225,7 +228,7 @@ function pickerView(progress){
 function paintPicker({image,grid,frame}){
  const iw=image.naturalWidth/grid,ih=image.naturalHeight/grid;
  const scale=Math.max(w/iw,h/ih),vw=w/scale,vh=h/scale;
- const x=clamp(iw*.715-vw/2,0,iw-vw),y=clamp(ih*.73-vh*.80,0,ih-vh);
+ const x=clamp(iw*.69-vw/2,0,iw-vw),y=clamp(ih*.73-vh*.80,0,ih-vh);
  ctx.drawImage(image,frame%grid*iw+x,Math.floor(frame/grid)*ih+y,vw,vh,0,0,w,h);
 }
 function prepareHarvestTake(take){
