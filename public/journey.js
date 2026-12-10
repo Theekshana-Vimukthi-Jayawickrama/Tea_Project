@@ -34,7 +34,7 @@ function track(points,p){
  let d=b[0]-a[0];return (2*t*t*t-3*t*t+1)*a[1]+(t*t*t-2*t*t+t)*d*m0+(-2*t*t*t+3*t*t)*b[1]+(t*t*t-t*t)*d*m1;
 }
 // Each take is a short, silent, motion-interpolated burst. Scroll selects a frame;
-// the foreground branches and valley haze have their own environmental clock.
+// the near branches follow the camera and the valley haze drifts independently.
 const harvestTakes = [
  {name:'row', start:1.02, keys:3, eye:[.48,.58], level:[.47,.56]},
  {name:'pluck', start:1.33, keys:4, eye:[.48,.52], level:[.56,.60]},
@@ -58,7 +58,6 @@ function prepareHarvestTake(take){
    take.still.width=video.videoWidth;take.still.height=video.videoHeight;
   }
   take.still.getContext('2d').drawImage(video,0,0);
-  take.captured=Math.round(video.currentTime*24);
  };
  video.addEventListener('loadeddata',capture);
  video.addEventListener('seeked',capture);
@@ -84,11 +83,11 @@ function harvestView(progress){
   video.currentTime=frame/24;
  const hasPoses=take.poses.complete&&take.poses.naturalWidth>0;
  if(!take.still&&!hasPoses)return;
- return {take,travel,frame,opacity,hasPoses};
+ return {take,travel,frame,opacity};
 }
 function paintHarvest(view){
- const {take,travel,frame,opacity,hasPoses}=view;
- const settled=take.still&&(!hasPoses||Math.abs(take.captured-frame)<=4);
+ const {take,travel,frame,opacity}=view;
+ const settled=Boolean(take.still);
  const image=settled?take.still:take.poses;
  const iw=settled?image.width:image.naturalWidth/take.keys;
  const ih=settled?image.height:image.naturalHeight;
@@ -111,10 +110,9 @@ function paintHarvest(view){
   // The nearby spray slides across the lens as the camera trucks along the row.
   const strength=take===harvestTakes[0]?1:take===harvestTakes[2]?.53:.38;
   const size=Math.min(w*.62,h*.78)*strength;
-  const breeze=Math.sin(time*1.12)+.28*Math.sin(time*2.03);
   ctx.globalAlpha=opacity;
   ctx.translate(size*(.06-.46*travel),h+size*.09);
-  ctx.rotate(-.12+breeze*.035);
+  ctx.rotate(-.12);
   ctx.drawImage(nearLeaves,-size*.52,-size*.69,size,size*nearLeaves.height/nearLeaves.width);
  }
  ctx.restore();
@@ -192,9 +190,8 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const y=r*h/rows,hh=Math.min(h-y,h/rows+.7),v=(y+hh/2)/h,depth=smooth(.36,.98,v);
    const perspective=1+.09*depth*Math.sin(Math.PI*Math.min(progress,1));
    const sw=baseW/(zoom*perspective),sh=baseH/(zoom*perspective);
-   const wind=Math.sin(time*1.5+v*19)*depth*depth*i.width*.0009*(1-smooth(1.43,1.60,progress));
    const parallax=depth*Math.sin(Math.PI*Math.min(progress,1))*i.width*.018;
-   const sx=clamp(cx*i.width-sw/2+wind+parallax,0,i.width-sw);
+   const sx=clamp(cx*i.width-sw/2+parallax,0,i.width-sw);
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
@@ -375,33 +372,14 @@ const labels=[
 const bounds=[0,.18,.36,.73,.88,1.04,1.23,1.39,1.60,harvestEnd,harvestEnd+(end-harvestEnd)*.35,end+.01];
 const finalCTA=document.getElementById('final-cta'),continueShop=document.getElementById('continue-shop');
 const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
-const chapterProgress=k=>k===0?0:k===10?end:(bounds[k]+bounds[k+1])/2;
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 if(new URLSearchParams(location.search).get('scene')==='harvest'){
  window.scrollTo(0,toScroll(1.19));scroll();p=target;
 }
-let moving=false,queued=[],wheelTimer=0,wheelActive=false,navEpoch=0;
-function goShop(){queued=[];moving=false;navEpoch++;document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
-function runStep(){
- if(moving||!queued.length)return;
- const dir=queued.shift(),k=chapterAt(target),next=k+dir;
- if(next>10){goShop();return;}if(next<0){queued=[];return;}
- const harvestStep=Math.min(k,next)>=6&&Math.max(k,next)<=8;
- moving=true;const epoch=++navEpoch,from=scrollY,dest=toScroll(chapterProgress(next)),duration=paused?1:Math.max(harvestStep?1250:650,Math.min(1900,Math.abs(dest-from)/innerHeight*350)),beg=performance.now();
- function tick(now){if(epoch!==navEpoch)return;const t=clamp((now-beg)/duration),ease=t*t*(3-2*t);window.scrollTo(0,from+(dest-from)*ease);if(t<1){requestAnimationFrame(tick);}else{scroll();moving=false;runStep();}}
- requestAnimationFrame(tick);
-}
-function step(dir){queued.push(dir);runStep();}
-function inJourney(){return scrollY<=journeyMax()+2;}
-window.addEventListener('wheel',e=>{if(e.ctrlKey||!inJourney()||Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;e.preventDefault();if(!wheelActive){wheelActive=true;step(e.deltaY>0?1:-1);}clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>wheelActive=false,180);},{passive:false});
-let touchStart=null;
-window.addEventListener('touchstart',e=>{if(inJourney()&&!e.target.closest?.('a,button,input,textarea'))touchStart=e.touches[0].clientY;else touchStart=null;},{passive:true});
-window.addEventListener('touchmove',e=>{if(touchStart!==null&&inJourney())e.preventDefault();},{passive:false});
-window.addEventListener('touchend',e=>{if(touchStart===null)return;const d=touchStart-e.changedTouches[0].clientY;touchStart=null;if(Math.abs(d)>30)step(d>0?1:-1);},{passive:true});
-window.addEventListener('keydown',e=>{if(!inJourney()||e.target.closest?.('a,button,input,textarea,select'))return;const down=['ArrowDown','PageDown',' '],up=['ArrowUp','PageUp'];if(!down.includes(e.key)&&!up.includes(e.key))return;e.preventDefault();if(!e.repeat)step(up.includes(e.key)||e.shiftKey?-1:1);});
+function goShop(){document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
 for(const a of [finalCTA,continueShop])a.addEventListener('click',e=>{e.preventDefault();goShop();});
-function frame(t){let dt=Math.min(40,t-last||16);last=t;if(!paused)time+=dt*.001;p+= (target-p)*Math.min(1,dt*.013);if(Math.abs(target-p)<.00015)p=target;
+function frame(t){let dt=Math.min(40,t-last||16);last=t;if(!paused)time+=dt*.001;p=target;
 ctx.fillStyle='#284c3d';ctx.fillRect(0,0,w,h);
 let drift=Math.sin(time*.35)*.009;
  // The mist only drifts through the continuous terrain. It never hides a cut.
@@ -430,7 +408,7 @@ let drift=Math.sin(time*.35)*.009;
  ctx.globalAlpha=1;
 {ctx.globalAlpha=(1-dense*.75)*.70*ambient;ctx.strokeStyle='#182c27';ctx.lineWidth=Math.max(.8,w/1400);for(let j=0;j<7;j++){let x=((time*.014+j*.032+.12)%1.2-.1)*w,y=(.19+j*.012+Math.sin(time*.4+j)*.016)*h;let s=Math.max(3,w*.004),flap=Math.sin(time*4+j)*s*.55;ctx.beginPath();ctx.moveTo(x-s,y+flap);ctx.quadraticCurveTo(x-s*.5,y-s*.45,x,y);ctx.quadraticCurveTo(x+s*.5,y-s*.45,x+s,y+flap);ctx.stroke()}ctx.globalAlpha=1}
 let k=chapterAt(p);if(k!==current){current=k;document.getElementById('hero-diamond').hidden=k!==0;eyebrow.textContent=window.sabraI18n.t(labels[k][0]);heading.textContent=window.sabraI18n.t(labels[k][1]);heading.classList.toggle('sinhala',window.sabraI18n.lang==='si');sub.textContent=window.sabraI18n.t(labels[k][2]);chapter.textContent=String(k+1).padStart(2,'0')+' / 11';copy.classList.toggle('harvest-copy',k>=5);copy.classList.toggle('final-copy',k===10);dots.forEach((x,j)=>x.classList.toggle('on',j<=k))}
-let fade=(k===0?1:smooth(bounds[k],bounds[k]+.035,p))*(k===10?1:1-smooth(bounds[k+1]-.035,bounds[k+1],p));copy.style.opacity=fade;copy.style.transform='translate(-50%,-50%) translateY('+((1-fade)*10)+'px)';leaf.style.top=p/end*100+'%';hint.hidden=k===10;continueShop.hidden=k!==10;finalCTA.hidden=k!==10;requestAnimationFrame(frame)}
+let fade=(k===0?1:smooth(bounds[k],bounds[k]+.035,p))*(k===10?1:1-smooth(bounds[k+1]-.035,bounds[k+1],p));copy.style.opacity=fade;leaf.style.top=p/end*100+'%';hint.hidden=k===10;continueShop.hidden=k!==10;finalCTA.hidden=k!==10;requestAnimationFrame(frame)}
 addEventListener('sabra-language',()=>{current=-1;});
 requestAnimationFrame(frame);
 })();

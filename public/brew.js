@@ -43,81 +43,11 @@
   }
   function queue() {if(!scheduled){scheduled=true;requestAnimationFrame(render);}}
   addEventListener('scroll',queue,{passive:true}); addEventListener('resize',queue,{passive:true});
-  // Once the ritual is pinned, each distinct scroll gesture advances exactly one step.
   const destinations=[.02,.24,.60,.76,.96];
-  let running=false, planned=0, queued=[], epoch=0, wheelBusy=false, wheelTimer=0, touchStart=null;
-  const zone=()=>{const r=track.getBoundingClientRect();return r.top<=8 && r.bottom>=stage.offsetHeight-8;};
-  function travel(top,duration,done){
-    const id=++epoch, from=scrollY, start=performance.now();
-    running=true;
-    function tick(now){
-      if(id!==epoch)return;
-      const t=reduce.matches?1:Math.min(1,(now-start)/duration);
-      const ease=t*t*(3-2*t);
-      window.scrollTo(0,from+(top-from)*ease);
-      render();
-      if(t<1)requestAnimationFrame(tick);
-      else{running=false;done?.();}
-    }
-    requestAnimationFrame(tick);
-  }
-  function seek(index,done){
+  buttons.forEach((btn,i)=>btn.addEventListener('click',()=>{
     const top=scrollY+track.getBoundingClientRect().top;
     const distance=Math.max(1,track.offsetHeight-stage.offsetHeight);
-    planned=index;
-    if(index===2 && active===1 && !reduce.matches){
-      // Pause on the leaves falling before the amber infusion is revealed.
-      travel(top+distance*.46,650,()=>{
-        const id=epoch;
-        setTimeout(()=>{if(id===epoch)travel(top+distance*.60,750,done);},420);
-        running=true;
-      });
-      return;
-    }
-    travel(top+distance*destinations[index],740,done);
-  }
-  function next(){
-    if(running||!queued.length)return;
-    const direction=queued.shift(), index=planned+direction;
-    if(index<0 || index>4){
-      queued=[];
-      const top=scrollY+track.getBoundingClientRect().top;
-      const distance=Math.max(1,track.offsetHeight-stage.offsetHeight);
-      // Exit the pinned experience only after its first/last step.
-      travel(index<0?Math.max(0,top-stage.offsetHeight*.48):top+distance+stage.offsetHeight*.52,600,()=>{});
-      return;
-    }
-    seek(index,next);
-  }
-  function advance(direction){
-    if(!running&&!queued.length)planned=Math.max(0,active);
-    queued.push(direction);
-    next();
-  }
-  addEventListener('wheel',e=>{
-    if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;
-    if(!zone()&&!running)return;
-    e.preventDefault();
-    if(!wheelBusy){wheelBusy=true;advance(e.deltaY>0?1:-1);}
-    clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>wheelBusy=false,170);
-  },{passive:false});
-  addEventListener('keydown',e=>{
-    if((!zone()&&!running)||e.target.closest?.('a,button,input,textarea,select'))return;
-    const down=['ArrowDown','PageDown',' '],up=['ArrowUp','PageUp'];
-    if(!down.includes(e.key)&&!up.includes(e.key))return;
-    e.preventDefault();if(!e.repeat)advance(up.includes(e.key)||e.shiftKey?-1:1);
-  });
-  addEventListener('touchstart',e=>{
-    touchStart=zone()&&!e.target.closest?.('a,button,input,textarea,select')?e.touches[0].clientY:null;
-  },{passive:true});
-  addEventListener('touchmove',e=>{if(touchStart!==null)e.preventDefault();},{passive:false});
-  addEventListener('touchend',e=>{
-    if(touchStart===null)return;const delta=touchStart-e.changedTouches[0].clientY;touchStart=null;
-    if(Math.abs(delta)>25)advance(delta>0?1:-1);
-  },{passive:true});
-  addEventListener('touchcancel',()=>{touchStart=null;},{passive:true});
-  buttons.forEach((btn,i)=>btn.addEventListener('click',()=>{
-    queued=[];epoch++;running=false;seek(i,()=>{});
+    window.scrollTo({top:top+distance*destinations[i],behavior:reduce.matches?'instant':'smooth'});
   }));
   addEventListener('sabra-language',()=>{active=-1;render();});
   render();
