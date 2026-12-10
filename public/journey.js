@@ -6,6 +6,9 @@ const patch={x:1722,y:375,w:450,h:260};
 const actionPatch={x:1722+850*450/1650,y:375+385*260/953,w:600*450/1650,h:350*260/953};
 const imageAsset=(name)=>{const img=new Image();img.src='assets/'+name+'.webp';return img;};
 const waterfall=imageAsset('waterfall-current');
+const ridgePlate=imageAsset('ridge-beneath-cloud'), ridgeCloud=imageAsset('ridge-cloud');
+const ridge={x:606,y:156,w:305,h:112};
+const valleyMist=imageAsset('valley-mist');
 // The flow atlas is registered to this crop of the 2172 × 724 opening panorama.
 const waterChannel={x:940,y:276,w:80,h:110};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
@@ -22,6 +25,34 @@ const brewCanvas=document.createElement('canvas'),brewCtx=brewCanvas.getContext(
 const actions=Array.from({length:4},(_,j)=>{const img=new Image();img.src='assets/tea-action-'+j+'.webp';return img;});
 const fog=document.createElement('canvas');fog.width=512;fog.height=256;let fc=fog.getContext('2d');let seed=129;function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}for(let i=0;i<120;i++){let x=rand()*512,y=70+rand()*120,r=25+rand()*75;let g=fc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(222,237,230,.15)');g.addColorStop(1,'rgba(222,237,230,0)');fc.fillStyle=g;fc.fillRect(x-r,y-r,r*2,r*2)}
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),smooth=(a,b,x)=>{let u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
+// The photographed ridge cloud moves out of the valley toward the viewer.
+// Overlap the end of one pass with the start of the next while both are faint.
+function ridgePass(phase){
+ const scale=.83+.37*phase;
+ return {rect:{x:ridge.x+ridge.w*(1-scale)*.50+42*(phase-.5),
+               y:ridge.y+ridge.h*(1-scale)*.19+10*(phase-.5),w:ridge.w*scale,h:ridge.h*scale},
+         opacity:Math.sin(Math.PI*phase)**2};
+}
+function newMistBank(now,initialProgress=0){
+ const duration=82+42*Math.random();
+ return {born:now-duration*initialProgress,duration,tile:Math.floor(Math.random()*4),
+  width:.66+.43*Math.random(),height:.16+.14*Math.random(),level:.31+.30*Math.random(),
+  lift:.025+.06*Math.random(),strength:.29+.17*Math.random()};
+}
+const banks=[.23,.51,.82].map(age=>newMistBank(0,age));
+function drawValleyMist(now,progress,density,visibility){
+ if(visibility<=0||!valleyMist.naturalWidth)return;
+ const tw=valleyMist.naturalWidth/2,th=valleyMist.naturalHeight/2;
+ for(let i=0;i<banks.length;i++){
+  if(now>=banks[i].born+banks[i].duration)banks[i]=newMistBank(now);
+  const bank=banks[i],age=(now-bank.born)/bank.duration;
+  const width=w*bank.width,height=h*bank.height;
+  const x=w-age*(w+width),y=h*(bank.level-bank.lift*age-.10*progress);
+  ctx.globalAlpha=visibility*(1+density*.88)*bank.strength*smooth(0,.12,age)*(1-smooth(.86,1,age));
+  ctx.drawImage(valleyMist,(bank.tile%2)*tw,Math.floor(bank.tile/2)*th,tw,th,x,y-height/2,width,height);
+ }
+ ctx.globalAlpha=1;
+}
 let w=0,h=0,p=0,target=0,time=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,current=-1;
 function resize(){let d=Math.min(devicePixelRatio,1.6);w=Math.round(c.clientWidth*d);h=Math.round(c.clientHeight*d);c.width=w;c.height=h;scroll()}
 function scroll(){const max=Math.max(1,journey.offsetHeight-c.clientHeight),original=Math.max(1,max-innerHeight*18.5);target=scrollY<=original?clamp(scrollY/original):1+(end-1)*clamp((scrollY-original)/(max-original||1))}
@@ -191,6 +222,9 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
  const waterFrame=Math.floor(time*24)%64;
+ const showRidge=ridgePlate.complete&&ridgePlate.naturalWidth&&ridgeCloud.complete&&ridgeCloud.naturalWidth;
+ const phaseOfCloud=(.5+time/60)%1;
+ const clouds=[ridgePass(phaseOfCloud),ridgePass((phaseOfCloud+.5)%1)];
  for(let r=0;r<rows;r++){
    const y=r*h/rows,hh=Math.min(h-y,h/rows+.7),v=(y+hh/2)/h,depth=smooth(.36,.98,v);
    const perspective=1+.09*depth*Math.sin(Math.PI*Math.min(progress,1));
@@ -200,6 +234,10 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   if(showRidge&&sy+step>=ridge.y-18&&sy<=ridge.y+ridge.h+26&&sx<ridge.x+ridge.w+65&&sx+sw>ridge.x-65){
+    patchRow(ridgePlate,ridge,sx,sy,sw,step,y,hh);
+    for(const cloud of clouds)patchRow(ridgeCloud,cloud.rect,sx,sy,sw,step,y,hh,cloud.opacity);
+   }
    if(sy+step>waterChannel.y && sy<waterChannel.y+waterChannel.h){
     patchRow(waterfall,waterChannel,sx,sy,sw,step,y,hh,1,waterFrame%8,Math.floor(waterFrame/8),8);
    }
@@ -378,7 +416,6 @@ function goShop(){document.getElementById('shop').scrollIntoView({behavior:pause
 for(const a of [finalCTA,continueShop])a.addEventListener('click',e=>{e.preventDefault();goShop();});
 function frame(t){let dt=Math.min(40,t-last||16);last=t;if(!paused)time+=dt*.001;p=target;
 ctx.fillStyle='#284c3d';ctx.fillRect(0,0,w,h);
-let drift=Math.sin(time*.35)*.009;
  // The mist only drifts through the continuous terrain. It never hides a cut.
  const original=Math.min(p,1);
  const dense=smooth(.40,.59,original)*(1-smooth(.66,.83,original));
@@ -394,15 +431,7 @@ let drift=Math.sin(time*.35)*.009;
  }
  if(p>harvestEnd)cupScene(p,pose);
  let ambient=1-smooth(1,1.18,p);
- let mist=(.14+dense*.38)*ambient;
- for(let j=0;j<5;j++){
-   let shift=((time*(.011+j*.004)+j*.27)%1)*w;
-   let yy=h*(.03+j*.2+drift);
-   ctx.globalAlpha=mist*(j===2?.85:.43);
-   ctx.drawImage(fog,-shift,yy-h*.18,w*1.4,h*.7);
-   ctx.drawImage(fog,w*1.4-shift,yy-h*.18,w*1.4,h*.7);
- }
- ctx.globalAlpha=1;
+ drawValleyMist(time,original,dense,ambient);
 {ctx.globalAlpha=(1-dense*.75)*.70*ambient;ctx.strokeStyle='#182c27';ctx.lineWidth=Math.max(.8,w/1400);for(let j=0;j<7;j++){let x=((time*.014+j*.032+.12)%1.2-.1)*w,y=(.19+j*.012+Math.sin(time*.4+j)*.016)*h;let s=Math.max(3,w*.004),flap=Math.sin(time*4+j)*s*.55;ctx.beginPath();ctx.moveTo(x-s,y+flap);ctx.quadraticCurveTo(x-s*.5,y-s*.45,x,y);ctx.quadraticCurveTo(x+s*.5,y-s*.45,x+s,y+flap);ctx.stroke()}ctx.globalAlpha=1}
 let k=chapterAt(p);if(k!==current){current=k;document.getElementById('hero-diamond').hidden=k!==0;eyebrow.textContent=window.sabraI18n.t(labels[k][0]);heading.textContent=window.sabraI18n.t(labels[k][1]);heading.classList.toggle('sinhala',window.sabraI18n.lang==='si');sub.textContent=window.sabraI18n.t(labels[k][2]);chapter.textContent=String(k+1).padStart(2,'0')+' / 11';copy.classList.toggle('harvest-copy',k>=5);copy.classList.toggle('final-copy',k===10);dots.forEach((x,j)=>x.classList.toggle('on',j<=k))}
 let fade=(k===0?1:smooth(bounds[k],bounds[k]+.035,p))*(k===10?1:1-smooth(bounds[k+1]-.035,bounds[k+1],p));copy.style.opacity=fade;leaf.style.top=p/end*100+'%';hint.hidden=k===10;continueShop.hidden=k!==10;finalCTA.hidden=k!==10;requestAnimationFrame(frame)}
