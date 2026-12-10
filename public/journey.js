@@ -17,7 +17,7 @@ const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
 const fieldWorkers=[
  {name:'left',x:900,y:415,w:140,h:135,grid:8,period:5.7,offset:.38},
- {name:'right',x:1300,y:393,w:150,h:135,grid:8,period:6.4,offset:.71},
+ {name:'right',x:1300,y:393,w:150,h:135,grid:5,period:3.4,offset:.24},
  {name:'front',x:1151,y:551,w:150,h:122,grid:5,period:2.9,offset:0}
 ];
 // Composite motion in the plantation photograph's own pixels before projecting the hillside.
@@ -36,8 +36,8 @@ function plantationFrame(visibility){
   if(!worker.img.complete||!worker.img.naturalWidth)continue;
   const {x,y,w,h,grid,img}=worker;
   const frame=Math.floor(((time/worker.period+worker.offset)%1)*grid*grid);
-  // The foreground plate already contains the resting picker. Replace only the working arm.
-  const opacity=worker.name==='front'?1:Math.round(visibility*255)/255;
+  // The left picker dissolves into the original pose; the other sheets already include the hedge.
+  const opacity=worker.name==='left'?Math.round(visibility*255)/255:1;
   if(worker.frame===frame&&worker.opacity===opacity)continue;
   worker.frame=frame;worker.opacity=opacity;
   fieldCtx.drawImage(harvest,x,y,w,h,x,y,w,h);
@@ -200,8 +200,8 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  const baseW=Math.min(i.width*.62,w/cover),baseH=baseW/ratio;
  const mobile=clamp((1.5-ratio)/.9);
  let cx=track([[0,.335+.05*mobile],[.20,.393],[.36,.445],[.53,.56],[.65,.65],[.81,.80],[1,.925]],Math.min(progress,1));
- // Give the working hand and front basket room at the right edge of a portrait viewport.
- cx+=.009*mobile*smooth(.88,1,progress);
+ // Keep the blue-shirted picker's outstretched hand inside the portrait field view.
+ cx+=.024*mobile*smooth(.88,1,progress);
  let cy=track([[0,.50],[.20,.43],[.36,.44],[.53,.61],[.65,.58],[.81,.58],[1,.70]],Math.min(progress,1));
  let zoom=track([[0,1],[.20,1.35],[.36,2.35],[.53,2.65],[.65,2.35],[.81,2.1],[1,2.8]],Math.min(progress,1));
  const u=clamp((progress-1)/.6);
