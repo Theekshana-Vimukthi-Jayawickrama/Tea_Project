@@ -84,9 +84,10 @@ function newMistBank(now,initialProgress=0){
 }
 const banks=[.23,.51,.82].map(age=>newMistBank(0,age));
 const lakeBanks=[
- {tile:0,x:.25,y:.34,width:.94,height:.16,drift:.048,phase:.4},
- {tile:2,x:.62,y:.44,width:1.12,height:.19,drift:-.058,phase:2.1},
- {tile:3,x:.83,y:.51,width:.78,height:.13,drift:.040,phase:4.4}
+ {tile:0,x:.25,y:.32,width:1.02,height:.24,drift:.18,rate:.13,phase:.4,strength:.82},
+ {tile:2,x:.56,y:.42,width:1.26,height:.30,drift:-.24,rate:.11,phase:.4,strength:.89},
+ {tile:3,x:.78,y:.54,width:1.08,height:.21,drift:.16,rate:.15,phase:2.8,strength:.77},
+ {tile:1,x:.43,y:.49,width:.59,height:.13,drift:-.19,rate:.14,phase:1.3,strength:.54}
 ];
 // Heights just above the treetops in opening.webp, sampled every 24 panorama pixels.
 const skyEdge=[197,191,190,190,195,206,212,215,214,220,222,221,221,222,221,221,225,229,235,240,236,229,224,213,199,198,195,190,187,187,183,177,174,171,162,153,153,168,182,194,203,213,218,220,216,216,222,228,241,261,274,282,286,292,294,298,300,303,304,310,315,318,319,322,323,327,333,338,341,338,333,330,330,328,329,327,327,327,325,322,319,318,312,312,307,305,303,297,297,298,300];
@@ -143,7 +144,7 @@ function drawValleyMist(now,progress,density,visibility){
  if(visibility<=0||!valleyMist.naturalWidth)return;
  const tw=valleyMist.naturalWidth/2,th=valleyMist.naturalHeight/2;
  const lakeBlend=smooth(.55,.65,progress)*(1-smooth(.75,.83,progress));
- for(let i=0;i<banks.length;i++){
+ for(let i=0;lakeBlend<1&&i<banks.length;i++){
   if(now>=banks[i].born+banks[i].duration)banks[i]=newMistBank(now);
   const bank=banks[i],age=(now-bank.born)/bank.duration;
   const width=w*bank.width,height=h*bank.height;
@@ -154,12 +155,15 @@ function drawValleyMist(now,progress,density,visibility){
  if(lakeBlend>0){
   const passage=clamp((progress-.60)/.19);
   for(const bank of lakeBanks){
-   const width=w*bank.width,height=h*bank.height;
-   // Scroll changes the density of overlapping wisps. Only elapsed time moves them sideways.
-   const x=w*(bank.x+bank.drift*Math.sin(now*.12+bank.phase))-width/2;
-   const density=.5+.5*Math.sin(passage*7+now*.09+bank.phase);
-   ctx.globalAlpha=visibility*lakeBlend*(.13+.38*density);
-   ctx.drawImage(valleyMist,bank.tile%2*tw,Math.floor(bank.tile/2)*th,tw,th,x,h*bank.y-height/2,width,height);
+   const wind=now*bank.rate+bank.phase;
+   const width=w*bank.width*(1+.12*Math.sin(wind*.74));
+   const height=h*bank.height*(1+.18*Math.cos(wind*.82));
+   // Wind advects and stretches the wisps. Scroll only changes their density.
+   const x=w*(bank.x+bank.drift*Math.sin(wind))-width/2;
+   const y=h*(bank.y+.018*Math.sin(wind*1.19))-height/2;
+   const density=.5+.5*Math.sin(passage*7+wind*.9);
+   ctx.globalAlpha=visibility*lakeBlend*bank.strength*(.68+.32*density);
+   ctx.drawImage(valleyMist,bank.tile%2*tw,Math.floor(bank.tile/2)*th,tw,th,x,y,width,height);
   }
  }
  ctx.globalAlpha=1;
