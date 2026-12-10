@@ -1,0 +1,60 @@
+name: Read original SABRA publication
+on:
+  push:
+    branches: [sabra-original-recovery]
+permissions:
+  contents: read
+jobs:
+  read-public-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Capture the public SABRA markup and script references
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --max-time 25 --proto '=https' --proto-redir '=https' \
+            'https://sabra-mist-journey.theekshana-5213.chatgpt.site/' --output sabra.html
+          python - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          from base64 import b64encode
+          from textwrap import wrap
+          from html.parser import HTMLParser
+          import urllib.parse
+          import urllib.request
+          origin = 'https://sabra-mist-journey.theekshana-5213.chatgpt.site/'
+          html = Path('sabra.html').read_bytes()
+          if b'SABRA' not in html or len(html) > 900_000:
+              raise SystemExit('The site response was not the SABRA document.')
+          class Resources(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script':
+                      asset = attrs.get('src')
+                  elif tag == 'link' and attrs.get('rel', '') == 'stylesheet':
+                      asset = attrs.get('href')
+                  else:
+                      asset = None
+                  if not asset:
+                      return
+                  url = urllib.parse.urljoin(origin, asset)
+                  if urllib.parse.urlsplit(url).netloc == urllib.parse.urlsplit(origin).netloc:
+                      resources.add(url)
+          def report(path, body):
+              print('SABRA_PUBLIC_START ' + path + ' ' + sha256(body).hexdigest())
+              for part in wrap(b64encode(body).decode('ascii'), 180):
+                  print('SABRA_PUBLIC_BYTES ' + part)
+              print('SABRA_PUBLIC_END ' + path)
+          resources = set()
+          parser = Resources()
+          parser.feed(html.decode('utf-8-sig'))
+          report('/index.html', html)
+          for url in sorted(resources):
+              if not urllib.parse.urlsplit(url).path.endswith(('.js', '.css', '.mjs')):
+                  continue
+              with urllib.request.urlopen(url, timeout=12) as response:
+                  body = response.read(900_001)
+              if len(body) > 900_000:
+                  raise SystemExit('Static script exceeded the recovery limit.')
+              report(urllib.parse.urlsplit(url).path, body)
+          PY
