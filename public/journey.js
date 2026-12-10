@@ -83,6 +83,11 @@ function newMistBank(now,initialProgress=0){
   lift:.025+.06*Math.random(),strength:.29+.17*Math.random()};
 }
 const banks=[.23,.51,.82].map(age=>newMistBank(0,age));
+const lakeBanks=[
+ {tile:0,x:.25,y:.34,width:.94,height:.16,drift:.048,phase:.4},
+ {tile:2,x:.62,y:.44,width:1.12,height:.19,drift:-.058,phase:2.1},
+ {tile:3,x:.83,y:.51,width:.78,height:.13,drift:.040,phase:4.4}
+];
 // Heights just above the treetops in opening.webp, sampled every 24 panorama pixels.
 const skyEdge=[197,191,190,190,195,206,212,215,214,220,222,221,221,222,221,221,225,229,235,240,236,229,224,213,199,198,195,190,187,187,183,177,174,171,162,153,153,168,182,194,203,213,218,220,216,216,222,228,241,261,274,282,286,292,294,298,300,303,304,310,315,318,319,322,323,327,333,338,341,338,333,330,330,328,329,327,327,327,325,322,319,318,312,312,307,305,303,297,297,298,300];
 const skyBounds={x:0,y:0,w:2172,h:342};
@@ -137,13 +142,25 @@ function movingSky(now){
 function drawValleyMist(now,progress,density,visibility){
  if(visibility<=0||!valleyMist.naturalWidth)return;
  const tw=valleyMist.naturalWidth/2,th=valleyMist.naturalHeight/2;
+ const lakeBlend=smooth(.55,.65,progress)*(1-smooth(.75,.83,progress));
  for(let i=0;i<banks.length;i++){
   if(now>=banks[i].born+banks[i].duration)banks[i]=newMistBank(now);
   const bank=banks[i],age=(now-bank.born)/bank.duration;
   const width=w*bank.width,height=h*bank.height;
   const x=w-age*(w+width),y=h*(bank.level-bank.lift*age-.10*progress);
-  ctx.globalAlpha=visibility*(1+density*.88)*bank.strength*smooth(0,.12,age)*(1-smooth(.86,1,age));
+  ctx.globalAlpha=visibility*(1-lakeBlend)*(1+density*.88)*bank.strength*smooth(0,.12,age)*(1-smooth(.86,1,age));
   ctx.drawImage(valleyMist,(bank.tile%2)*tw,Math.floor(bank.tile/2)*th,tw,th,x,y-height/2,width,height);
+ }
+ if(lakeBlend>0){
+  const passage=clamp((progress-.60)/.19);
+  for(const bank of lakeBanks){
+   const width=w*bank.width,height=h*bank.height;
+   // Scroll changes the density of overlapping wisps. Only elapsed time moves them sideways.
+   const x=w*(bank.x+bank.drift*Math.sin(now*.12+bank.phase))-width/2;
+   const density=.5+.5*Math.sin(passage*7+now*.09+bank.phase);
+   ctx.globalAlpha=visibility*lakeBlend*(.13+.38*density);
+   ctx.drawImage(valleyMist,bank.tile%2*tw,Math.floor(bank.tile/2)*th,tw,th,x,h*bank.y-height/2,width,height);
+  }
  }
  ctx.globalAlpha=1;
 }
