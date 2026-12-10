@@ -5,6 +5,9 @@ const harvest=new Image();harvest.src='assets/tea-harvest-detail.webp';
 const patch={x:1722,y:375,w:450,h:260};
 const actionPatch={x:1722+850*450/1650,y:375+385*260/953,w:600*450/1650,h:350*260/953};
 const imageAsset=(name)=>{const img=new Image();img.src='assets/'+name+'.webp';return img;};
+const waterfall=imageAsset('waterfall-current');
+// The flow atlas is registered to this crop of the 2172 × 724 opening panorama.
+const waterChannel={x:940,y:276,w:80,h:110};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
 const otherWorkers=[
@@ -176,16 +179,18 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  }
  const phase=clamp((u-.68)/.32)*4;
  const idx=Math.min(4,Math.floor(phase)),mix=smooth(0,1,phase-idx);
- function patchRow(img,rect,sx,sy,sw,step,y,hh,opacity=1){
+ function patchRow(img,rect,sx,sy,sw,step,y,hh,opacity=1,tileX=0,tileY=0,columns=1){
   if(!img.complete||!img.naturalWidth||opacity<=0)return;
   const x0=Math.max(sx,rect.x),x1=Math.min(sx+sw,rect.x+rect.w);
   const y0=Math.max(sy,rect.y),y1=Math.min(sy+step,rect.y+rect.h);
   if(x1<=x0||y1<=y0)return;
   ctx.globalAlpha=opacity;
-  ctx.drawImage(img,(x0-rect.x)/rect.w*img.naturalWidth,(y0-rect.y)/rect.h*img.naturalHeight,(x1-x0)/rect.w*img.naturalWidth,(y1-y0)/rect.h*img.naturalHeight,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
+  const tw=img.naturalWidth/columns,th=img.naturalHeight/columns;
+  ctx.drawImage(img,(tileX+(x0-rect.x)/rect.w)*tw,(tileY+(y0-rect.y)/rect.h)*th,(x1-x0)/rect.w*tw,(y1-y0)/rect.h*th,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
   ctx.globalAlpha=1;
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
+ const waterFrame=Math.floor(time*24)%64;
  for(let r=0;r<rows;r++){
    const y=r*h/rows,hh=Math.min(h-y,h/rows+.7),v=(y+hh/2)/h,depth=smooth(.36,.98,v);
    const perspective=1+.09*depth*Math.sin(Math.PI*Math.min(progress,1));
@@ -195,6 +200,9 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   if(sy+step>waterChannel.y && sy<waterChannel.y+waterChannel.h){
+    patchRow(waterfall,waterChannel,sx,sy,sw,step,y,hh,1,waterFrame%8,Math.floor(waterFrame/8),8);
+   }
    patchRow(harvest,patch,sx,sy,sw,step,y,hh);
    // Background pickers continue gathering leaves independently, even while scrolling pauses.
    for(const worker of otherWorkers){
@@ -205,18 +213,6 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    if(idx>0)patchRow(actions[idx-1],actionPatch,sx,sy,sw,step,y,hh);
    if(idx<4&&mix>0)patchRow(actions[idx],actionPatch,sx,sy,sw,step,y,hh,mix);
    if(progress>1.60)patchRow(basketDetail,baskets,sx,sy,sw,step,y,hh,smooth(0,.30,drop));
-   // Narrow animated waterfall texture, anchored to the terrain.
-   if(sy/i.height>.394&&sy/i.height<.477){
-     const waterfallX=i.width*(.440+(sy/i.height-.394)*.055);
-     const waterWidth=i.width*.005;
-     const left=waterfallX-waterWidth/2,dx=(left-sx)/sw*w,dw=waterWidth/sw*w;
-     if(dx>-dw&&dx<w){
-       const phase=(Math.sin(time*8-sy*.22)+1)*.5;
-       ctx.globalAlpha=.12+.20*phase;
-       ctx.drawImage(i,left,clamp(sy-1-2*phase,0,i.height-step),waterWidth,step,dx,y,dw,hh);
-       ctx.globalAlpha=1;
-     }
-   }
  }
  if(landedPose&&teaShoot.complete&&teaShoot.naturalWidth){
   if(renderLeaf)drawShoot(landedPose,0);
@@ -374,8 +370,9 @@ const finalCTA=document.getElementById('final-cta'),continueShop=document.getEle
 const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
-if(new URLSearchParams(location.search).get('scene')==='harvest'){
- window.scrollTo(0,toScroll(1.19));scroll();p=target;
+const entryScene=new URLSearchParams(location.search).get('scene');
+if(entryScene==='harvest'||entryScene==='waterfall'){
+ window.scrollTo(0,toScroll(entryScene==='harvest'?1.19:.35));scroll();p=target;
 }
 function goShop(){document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
 for(const a of [finalCTA,continueShop])a.addEventListener('click',e=>{e.preventDefault();goShop();});
