@@ -16,10 +16,38 @@ const reservoirBounds={x:1370,y:290,w:306,h:153};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
 const fieldWorkers=[
- {name:'left',rect:subRect(50,30,140,135),grid:8,period:5.7,offset:.38},
- {name:'right',rect:subRect(450,8,150,135),grid:8,period:6.4,offset:.71},
- {name:'front',rect:subRect(190,65,280,260),grid:5,period:2.9,offset:0}
+ {name:'left',x:900,y:415,w:140,h:135,grid:8,period:5.7,offset:.38},
+ {name:'right',x:1300,y:393,w:150,h:135,grid:8,period:6.4,offset:.71},
+ {name:'front',x:1151,y:551,w:150,h:122,grid:5,period:2.9,offset:0}
 ];
+// Composite motion in the plantation photograph's own pixels before projecting the hillside.
+const fieldPlate=document.createElement('canvas');
+const fieldCtx=fieldPlate.getContext('2d');
+let fieldReady=false;
+function plantationFrame(visibility){
+ if(!visibility||!harvest.complete||!harvest.naturalWidth)return harvest;
+ if(!fieldReady){
+  fieldPlate.width=harvest.naturalWidth;fieldPlate.height=harvest.naturalHeight;
+  fieldCtx.drawImage(harvest,0,0);
+  fieldReady=true;
+ }
+ for(const worker of fieldWorkers){
+  worker.img??=imageAsset('field-worker-'+worker.name);
+  if(!worker.img.complete||!worker.img.naturalWidth)continue;
+  const {x,y,w,h,grid,img}=worker;
+  const frame=Math.floor(((time/worker.period+worker.offset)%1)*grid*grid);
+  // The foreground plate already contains the resting picker. Replace only the working arm.
+  const opacity=worker.name==='front'?1:Math.round(visibility*255)/255;
+  if(worker.frame===frame&&worker.opacity===opacity)continue;
+  worker.frame=frame;worker.opacity=opacity;
+  fieldCtx.drawImage(harvest,x,y,w,h,x,y,w,h);
+  const tw=img.naturalWidth/grid,th=img.naturalHeight/grid;
+  fieldCtx.globalAlpha=opacity;
+  fieldCtx.drawImage(img,frame%grid*tw,Math.floor(frame/grid)*th,tw,th,x,y,w,h);
+  fieldCtx.globalAlpha=1;
+ }
+ return fieldPlate;
+}
 // Trunk bases and canopy widths measured on the 990px plantation reference.
 const fieldTrees=[
  [326,294,210,164],[398,147,52,34],[431,141,60,34],[487,127,65,46],
@@ -226,22 +254,20 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  const phase=clamp((u-.68)/.32)*4;
  const idx=Math.min(4,Math.floor(phase)),mix=smooth(0,1,phase-idx);
  function patchRow(img,rect,sx,sy,sw,step,y,hh,opacity=1,tileX=0,tileY=0,columns=1){
-  if(!img.complete||!img.naturalWidth||opacity<=0)return;
+  const iw=img.naturalWidth??img.width,ih=img.naturalHeight??img.height;
+  if(img.complete===false||!iw||opacity<=0)return;
   const x0=Math.max(sx,rect.x),x1=Math.min(sx+sw,rect.x+rect.w);
   const y0=Math.max(sy,rect.y),y1=Math.min(sy+step,rect.y+rect.h);
   if(x1<=x0||y1<=y0)return;
   ctx.globalAlpha=opacity;
-  const tw=img.naturalWidth/columns,th=img.naturalHeight/columns;
+  const tw=iw/columns,th=ih/columns;
   ctx.drawImage(img,(tileX+(x0-rect.x)/rect.w)*tw,(tileY+(y0-rect.y)/rect.h)*th,(x1-x0)/rect.w*tw,(y1-y0)/rect.h*th,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
   ctx.globalAlpha=1;
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
  const fieldVisibility=smooth(.73,.86,progress)*(1-smooth(1.27,1.40,progress));
+ const plantation=plantationFrame(fieldVisibility);
  if(fieldVisibility>0){
-  for(const worker of fieldWorkers){
-   worker.img??=imageAsset('field-worker-'+worker.name);
-   worker.frame=Math.floor(((time/worker.period+worker.offset)%1)*worker.grid*worker.grid);
-  }
   for(const tree of fieldTrees){
    const breeze=.78*Math.sin(time*.85+tree.phase)+.22*Math.sin(time*1.41+tree.phase*.45);
    tree.lean=tree.height*.025*breeze*fieldVisibility;
@@ -268,7 +294,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    if(sy+step>waterChannel.y && sy<waterChannel.y+waterChannel.h){
     patchRow(waterfall,waterChannel,sx,sy,sw,step,y,hh,1,waterFrame%8,Math.floor(waterFrame/8),8);
    }
-   patchRow(harvest,patch,sx,sy,sw,step,y,hh);
+   patchRow(plantation,patch,sx,sy,sw,step,y,hh);
    if(fieldVisibility>0&&harvest.complete&&harvest.naturalWidth){
     const wy=sy+step*.5;
     for(const tree of fieldTrees){
@@ -285,9 +311,6 @@ function fly(i,progress,renderLeaf=true,ascent=0){
       ctx.drawImage(harvest,(start-patch.x)*harvest.naturalWidth/patch.w,sourceY,length*harvest.naturalWidth/patch.w,sourceH,
        (dx-sx)*w/sw,y,dw*w/sw,hh);
      }
-    }
-    for(const worker of fieldWorkers){
-     patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,fieldVisibility,worker.frame%worker.grid,Math.floor(worker.frame/worker.grid),worker.grid);
     }
    }
    // The main worker follows her scroll-driven harvest sequence.
