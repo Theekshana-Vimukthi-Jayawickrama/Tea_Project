@@ -11,6 +11,8 @@ const ridge={x:606,y:156,w:305,h:112};
 const valleyMist=imageAsset('valley-mist');
 // The flow atlas is registered to this crop of the 2172 × 724 opening panorama.
 const waterChannel={x:940,y:276,w:80,h:110};
+const forestBounds={x:770,y:224,w:896,h:468};
+let forestDetail,forestLoadedAt;
 const reservoir=imageAsset('samanala-wewa');
 const reservoirBounds={x:1370,y:290,w:306,h:153};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
@@ -146,7 +148,11 @@ function drawValleyMist(now,progress,density,visibility){
  ctx.globalAlpha=1;
 }
 let w=0,h=0,p=0,target=0,time=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,current=-1;
-function resize(){let d=Math.min(devicePixelRatio,1.6);w=Math.round(c.clientWidth*d);h=Math.round(c.clientHeight*d);c.width=w;c.height=h;scroll()}
+function resize(){
+ const maxDensity=c.clientWidth*c.clientHeight<=1200000?2:1.6;
+ const d=Math.min(devicePixelRatio,maxDensity);
+ w=Math.round(c.clientWidth*d);h=Math.round(c.clientHeight*d);c.width=w;c.height=h;scroll();
+}
 function scroll(){const max=Math.max(1,journey.offsetHeight-c.clientHeight),original=Math.max(1,max-innerHeight*18.5);target=scrollY<=original?clamp(scrollY/original):1+(end-1)*clamp((scrollY-original)/(max-original||1))}
 window.addEventListener('resize',resize);window.addEventListener('scroll',scroll,{passive:true});resize();p=target;
 function updatePause(){const msg=window.sabraI18n.t(paused?'Resume environmental motion':'Pause environmental motion');pause.textContent=paused?'▶':'❚❚';pause.setAttribute('aria-label',msg);pause.title=msg;}pause.onclick=()=>{paused=!paused;updatePause();};addEventListener('sabra-language',updatePause);updatePause();
@@ -316,6 +322,12 @@ function fly(i,progress,renderLeaf=true,ascent=0){
   ctx.globalAlpha=1;
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
+ if(!forestDetail&&((progress>.08&&progress<.86)||(ascent>.24&&ascent<.65))){
+  forestDetail=imageAsset('forest-canopy-detail');
+  forestDetail.onload=()=>{forestLoadedAt=performance.now();};
+ }
+ const forestOpacity=forestLoadedAt===undefined?0:smooth(1.08,1.50,zoom)*
+  (paused?1:smooth(0,450,performance.now()-forestLoadedAt));
  const fieldVisibility=smooth(.73,.86,progress)*(1-smooth(1.27,1.40,progress));
  const plantation=plantationFrame(fieldVisibility);
  if(fieldVisibility>0){
@@ -337,6 +349,8 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   if(forestOpacity>0&&sx<forestBounds.x+forestBounds.w&&sx+sw>forestBounds.x)
+    patchRow(forestDetail,forestBounds,sx,sy,sw,step,y,hh,forestOpacity);
    if(sy<skyBounds.h){
     sky??=movingSky(time);
     patchRow(sky,skyBounds,sx,sy,sw,step,y,hh);
@@ -530,7 +544,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
