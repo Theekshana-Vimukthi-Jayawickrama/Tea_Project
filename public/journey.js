@@ -16,54 +16,7 @@ const cupLandscape=imageAsset('cup-landscape'),cupPortrait=imageAsset('cup-portr
 const waterLandscape=imageAsset('cup-water-landscape'),waterPortrait=imageAsset('cup-water-portrait');
 const wideLandscape=imageAsset('cup-water-wide-landscape'),widePortrait=imageAsset('cup-water-wide-portrait');
 const brewCanvas=document.createElement('canvas'),brewCtx=brewCanvas.getContext('2d');
-const originalActions=Array.from({length:4},(_,j)=>imageAsset('tea-action-'+j));
-const harvestFrames=[
- {at:0,    img:imageAsset('tea-pick-01-pinch'),   x:.66,y:.75},
- {at:.18,  img:imageAsset('tea-pick-02-lift'),    x:.64,y:.63},
- {at:.36,  img:imageAsset('tea-pick-03-carry'),   x:.58,y:.54},
- {at:.63,  img:imageAsset('tea-pick-04-over-rim'),x:.42,y:.43},
- {at:.75,  img:imageAsset('tea-pick-05-release'), x:.42,y:.44},
- {at:.94,  img:imageAsset('tea-pick-06-withdraw'),x:.43,y:.47}
-];
-const harvestHandX=harvestFrames.map(({at,x})=>[at,x]);
-const harvestHandY=harvestFrames.map(({at,y})=>[at,y]);
-const harvestCloseup=subRect(205,90,246,181);
-const harvestLayer=document.createElement('canvas'),harvestLayerCtx=harvestLayer.getContext('2d');
-harvestLayer.width=600;harvestLayer.height=440;
-const harvestWidth=harvestLayer.width,harvestHeight=harvestLayer.height;
-function harvestMask(length,vertical){
- const mask=harvestLayerCtx.createLinearGradient(0,0,vertical?0:length,vertical?length:0);
- mask.addColorStop(0,'transparent');mask.addColorStop(.065,'white');
- mask.addColorStop(.935,'white');mask.addColorStop(1,'transparent');
- return mask;
-}
-const harvestMasks=[harvestMask(harvestWidth,false),harvestMask(harvestHeight,true)];
-let harvestLayerKey='';
-const imageReady=(img)=>img.complete&&img.naturalWidth>0;
-function drawHarvestFrame(progress){
- const next=harvestFrames.findIndex((frame)=>frame.at>progress);
- const index=next<0?harvestFrames.length-1:next-1;
- const from=harvestFrames[index],to=harvestFrames[index+1];
- // Keep the individual poses sharp. Blend only while changing frames.
- const mix=to?Math.round(smooth(.76,1,(progress-from.at)/(to.at-from.at))*12)/12:0;
- const key=index+':'+mix;
- if(key===harvestLayerKey)return harvestLayer;
- harvestLayerKey=key;
- harvestLayerCtx.clearRect(0,0,harvestWidth,harvestHeight);
- harvestLayerCtx.drawImage(from.img,0,0,harvestWidth,harvestHeight);
- if(mix&&to){
-  harvestLayerCtx.globalAlpha=mix;
-  harvestLayerCtx.drawImage(to.img,0,0,harvestWidth,harvestHeight);
-  harvestLayerCtx.globalAlpha=1;
- }
- harvestLayerCtx.globalCompositeOperation='destination-in';
- for(const mask of harvestMasks){
-  harvestLayerCtx.fillStyle=mask;
-  harvestLayerCtx.fillRect(0,0,harvestWidth,harvestHeight);
- }
- harvestLayerCtx.globalCompositeOperation='source-over';
- return harvestLayer;
-}
+const actions=Array.from({length:4},(_,j)=>{const img=new Image();img.src='assets/tea-action-'+j+'.webp';return img;});
 const fog=document.createElement('canvas');fog.width=512;fog.height=256;let fc=fog.getContext('2d');let seed=129;function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}for(let i=0;i<120;i++){let x=rand()*512,y=70+rand()*120,r=25+rand()*75;let g=fc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(222,237,230,.15)');g.addColorStop(1,'rgba(222,237,230,0)');fc.fillStyle=g;fc.fillRect(x-r,y-r,r*2,r*2)}
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),smooth=(a,b,x)=>{let u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
 let w=0,h=0,p=0,target=0,time=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,current=-1;
@@ -80,6 +33,94 @@ function track(points,p){
  let m0=(b[1]-prev[1])/(b[0]-prev[0]||1),m1=(next[1]-a[1])/(next[0]-a[0]||1);
  let d=b[0]-a[0];return (2*t*t*t-3*t*t+1)*a[1]+(t*t*t-2*t*t+t)*d*m0+(-2*t*t*t+3*t*t)*b[1]+(t*t*t-t*t)*d*m1;
 }
+// Each take is a short, silent, motion-interpolated burst. Scroll selects a frame;
+// the foreground branches and valley haze have their own environmental clock.
+const harvestTakes = [
+ {name:'row', start:1.02, keys:3, eye:[.48,.58], level:[.47,.56]},
+ {name:'pluck', start:1.33, keys:4, eye:[.48,.52], level:[.56,.60]},
+ {name:'carry', start:1.52, keys:3, eye:[.59,.52], level:[.64,.67]},
+ {name:'release', start:1.68, keys:4, eye:[.53,.55], level:[.59,.80]}
+];
+const lastHarvestTake=harvestTakes[harvestTakes.length-1];
+let nearLeaves;
+function prepareHarvestTake(take){
+ if(take.poses)return;
+ take.poses=imageAsset('harvest-'+take.name+'-poses');
+ if(!nearLeaves)nearLeaves=imageAsset('harvest-near-leaves');
+ const video=document.createElement('video');
+ if(!video.canPlayType('video/mp4'))return;
+ video.muted=true;video.playsInline=true;video.preload='auto';
+ take.video=video;
+ const capture=()=>{
+  if(video.seeking||video.readyState<2||!video.videoWidth)return;
+  if(!take.still){
+   take.still=document.createElement('canvas');
+   take.still.width=video.videoWidth;take.still.height=video.videoHeight;
+  }
+  take.still.getContext('2d').drawImage(video,0,0);
+  take.captured=Math.round(video.currentTime*24);
+ };
+ video.addEventListener('loadeddata',capture);
+ video.addEventListener('seeked',capture);
+ video.addEventListener('error',()=>{take.video=null;take.still=null;});
+ video.src='assets/harvest-'+take.name+'.mp4';
+}
+function harvestView(progress){
+ if(progress<.78||progress>harvestEnd+.22)return;
+ let index=0;
+ while(index+1<harvestTakes.length&&progress>=harvestTakes[index+1].start)index++;
+ const take=harvestTakes[index],next=harvestTakes[index+1];
+ prepareHarvestTake(take);
+ if(next&&progress>next.start-.16)prepareHarvestTake(next);
+ const opacity=smooth(1.02,1.12,progress)*
+   (1-smooth(harvestEnd+.025,harvestEnd+.22,progress));
+ if(!opacity)return;
+ const travel=clamp((progress-take.start)/((next?.start??harvestEnd)-take.start));
+ // The release accelerates into the basket, then the lens settles on the leaf bed.
+ const action=take===lastHarvestTake?smooth(.04,.76,travel):travel;
+ const frame=Math.round(action*(take.keys-1)*8);
+ const video=take.video;
+ if(video&&video.readyState>=1&&!video.seeking&&Math.abs(video.currentTime-frame/24)>.012)
+  video.currentTime=frame/24;
+ const hasPoses=take.poses.complete&&take.poses.naturalWidth>0;
+ if(!take.still&&!hasPoses)return;
+ return {take,travel,frame,opacity,hasPoses};
+}
+function paintHarvest(view){
+ const {take,travel,frame,opacity,hasPoses}=view;
+ const settled=take.still&&(!hasPoses||Math.abs(take.captured-frame)<=4);
+ const image=settled?take.still:take.poses;
+ const iw=settled?image.width:image.naturalWidth/take.keys;
+ const ih=settled?image.height:image.naturalHeight;
+ const offset=settled?0:Math.round(frame/8)*iw;
+ const last=take===lastHarvestTake;
+ const scale=Math.max(w/iw,h/ih)*(1.035+(last?.22:.045)*travel);
+ const vw=w/scale,vh=h/scale;
+ const fx=take.eye[0]+(take.eye[1]-take.eye[0])*travel;
+ const fy=take.level[0]+(take.level[1]-take.level[0])*travel;
+ const x=clamp(fx*iw-vw/2,0,iw-vw),y=clamp(fy*ih-vh/2,0,ih-vh);
+ ctx.save();ctx.globalAlpha=opacity;
+ ctx.drawImage(image,offset+x,y,vw,vh,0,0,w,h);
+ if(take===harvestTakes[0]){
+  const drift=(time*.013)%1;
+  ctx.globalAlpha=.10*opacity;
+  for(let side=-1;side<=0;side++)
+   ctx.drawImage(fog,(drift+side)*w,0,w,h*.36);
+ }
+ if(nearLeaves?.naturalWidth){
+  // The nearby spray slides across the lens as the camera trucks along the row.
+  const strength=take===harvestTakes[0]?1:take===harvestTakes[2]?.53:.38;
+  const size=Math.min(w*.62,h*.78)*strength;
+  const breeze=Math.sin(time*1.12)+.28*Math.sin(time*2.03);
+  ctx.globalAlpha=opacity;
+  ctx.translate(size*(.06-.46*travel),h+size*.09);
+  ctx.rotate(-.12+breeze*.035);
+  ctx.drawImage(nearLeaves,-size*.52,-size*.69,size,size*nearLeaves.height/nearLeaves.width);
+ }
+ ctx.restore();
+ if(last)return {x:(.55*iw-x)*scale,y:(.83*ih-y)*scale,size:.105*iw*scale,angle:.86,alpha:0};
+}
+
 function fly(i,progress,renderLeaf=true,ascent=0){
  if(!i.complete||!i.naturalWidth)return;
  const ratio=w/h, cover=Math.max(w/i.width,h/i.height);
@@ -89,26 +130,20 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  let cy=track([[0,.50],[.20,.43],[.36,.44],[.53,.61],[.65,.58],[.81,.58],[1,.70]],Math.min(progress,1));
  let zoom=track([[0,1],[.20,1.35],[.36,2.35],[.53,2.65],[.65,2.35],[.81,2.1],[1,2.8]],Math.min(progress,1));
  const u=clamp((progress-1)/.6);
- const picking=clamp((u-.68)/.32);
  const drop=clamp((progress-1.60)/(harvestEnd-1.60));
- const fall=clamp((drop-.24)/.5);
- const leafX=.395+.012*fall;
- const leafY=.413+.102*fall*fall;
- const useHarvestFrames=u>=.68&&harvestFrames.every(({img})=>imageReady(img));
+ const fall=clamp((drop-.33)/.53);
+ const leafX=.395-.018*fall+Math.sin(fall*Math.PI)*.025;
+ const leafY=.413+.102*Math.pow(fall,1.5);
  if(progress>1){
   // Same landscape coordinates, first reveal all pickers, then follow the main woman's hand.
   const approach=smooth(0,.69,u);
   const oldH=Math.max(92,Math.min(125,104+mobile*20));
   const focus=smooth(.68,1,u);
-  const handX=useHarvestFrames?track(harvestHandX,picking)
-    :track([[.68,.56],[.76,.65],[.83,.61],[.92,.47],[1,.45]],u);
-  const handY=useHarvestFrames?track(harvestHandY,picking)
-    :track([[.68,.56],[.76,.67],[.83,.50],[.92,.46],[1,.48]],u);
-  const shoulderRoom=useHarvestFrames ? .065*mobile*smooth(.32,.68,picking) : 0;
-  let targetX=actionPatch.x+actionPatch.w*(.56+.05*mobile+(handX+shoulderRoom-.56-.05*mobile)*focus);
+  const handX=track([[.68,.56],[.76,.65],[.83,.61],[.92,.47],[1,.45]],u);
+  const handY=track([[.68,.56],[.76,.67],[.83,.50],[.92,.46],[1,.48]],u);
+  let targetX=actionPatch.x+actionPatch.w*(.56+.05*mobile+(handX-.56-.05*mobile)*focus);
   let targetY=actionPatch.y+actionPatch.h*(.56+(handY-.56)*focus);
-  const closeHeight=useHarvestFrames?Math.max(60,132*mobile):Math.max(60,78*mobile);
-  let finalH=oldH+(closeHeight-oldH)*focus;
+  let finalH=oldH+(Math.max(60,78*mobile)-oldH)*focus;
   if(progress>1.60){
     const macro=smooth(0,.34,drop);
     const macroX=baskets.x+baskets.w*leafX;
@@ -130,7 +165,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const left=clamp(cx*i.width-sw/2,0,i.width-sw),top=clamp(cy*i.height-sh/2,0,i.height-sh);
    landedPose={x:(baskets.x+baskets.w*leafX-left)/sw*w,
      y:(baskets.y+baskets.h*leafY-top)/sh*h,size:baskets.w*.107/sw*w,
-     angle:-.22+fall*1.25+Math.sin(fall*8)*.14,alpha:smooth(.28,.45,drop)*(1-.55*smooth(.84,.98,fall))};
+     angle:-.22+fall*1.25+Math.sin(fall*8)*.14,alpha:smooth(.12,.26,drop)*(1-.55*smooth(.84,.98,fall))};
  }
  if(ascent>0){
    const a=clamp(ascent,0,.78);
@@ -141,17 +176,15 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const height=Math.exp(track([[0,Math.log(initialH)],[.055,Math.log(initialH*1.24)],[.13,Math.log(83+mobile*20)],[.24,Math.log(185+mobile*35)],[.36,Math.log(285+mobile*35)],[.48,Math.log(258+mobile*45)],[.61,Math.log(202+mobile*40)],[.78,Math.log(190+mobile*40)]],a));
    zoom=baseH/height;
  }
- const phase=picking*originalActions.length;
- const idx=Math.min(originalActions.length,Math.floor(phase)),mix=smooth(0,1,phase-idx);
- const frame=useHarvestFrames?drawHarvestFrame(picking):null;
+ const phase=clamp((u-.68)/.32)*4;
+ const idx=Math.min(4,Math.floor(phase)),mix=smooth(0,1,phase-idx);
  function patchRow(img,rect,sx,sy,sw,step,y,hh,opacity=1){
-  const iw=img.naturalWidth??img.width,ih=img.naturalHeight??img.height;
-  if(img.complete===false||!iw||!ih||opacity<=0)return;
+  if(!img.complete||!img.naturalWidth||opacity<=0)return;
   const x0=Math.max(sx,rect.x),x1=Math.min(sx+sw,rect.x+rect.w);
   const y0=Math.max(sy,rect.y),y1=Math.min(sy+step,rect.y+rect.h);
   if(x1<=x0||y1<=y0)return;
   ctx.globalAlpha=opacity;
-  ctx.drawImage(img,(x0-rect.x)/rect.w*iw,(y0-rect.y)/rect.h*ih,(x1-x0)/rect.w*iw,(y1-y0)/rect.h*ih,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
+  ctx.drawImage(img,(x0-rect.x)/rect.w*img.naturalWidth,(y0-rect.y)/rect.h*img.naturalHeight,(x1-x0)/rect.w*img.naturalWidth,(y1-y0)/rect.h*img.naturalHeight,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
   ctx.globalAlpha=1;
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
@@ -172,13 +205,9 @@ function fly(i,progress,renderLeaf=true,ascent=0){
     patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,smooth(0,1,cycle));
    }
    // The main worker follows her scroll-driven harvest sequence.
-   if(frame){
-    patchRow(frame,harvestCloseup,sx,sy,sw,step,y,hh,smooth(.01,.17,picking));
-   }else{
-    if(idx>0)patchRow(originalActions[idx-1],actionPatch,sx,sy,sw,step,y,hh);
-    if(idx<originalActions.length&&mix>0)patchRow(originalActions[idx],actionPatch,sx,sy,sw,step,y,hh,mix);
-   }
-   if(progress>1.60)patchRow(basketDetail,baskets,sx,sy,sw,step,y,hh,smooth(.04,.36,drop));
+   if(idx>0)patchRow(actions[idx-1],actionPatch,sx,sy,sw,step,y,hh);
+   if(idx<4&&mix>0)patchRow(actions[idx],actionPatch,sx,sy,sw,step,y,hh,mix);
+   if(progress>1.60)patchRow(basketDetail,baskets,sx,sy,sw,step,y,hh,smooth(0,.30,drop));
    // Narrow animated waterfall texture, anchored to the terrain.
    if(sy/i.height>.394&&sy/i.height<.477){
      const waterfallX=i.width*(.440+(sy/i.height-.394)*.055);
@@ -349,6 +378,9 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 const chapterProgress=k=>k===0?0:k===10?end:(bounds[k]+bounds[k+1])/2;
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
+if(new URLSearchParams(location.search).get('scene')==='harvest'){
+ window.scrollTo(0,toScroll(1.19));scroll();p=target;
+}
 let moving=false,queued=[],wheelTimer=0,wheelActive=false,navEpoch=0;
 function goShop(){queued=[];moving=false;navEpoch++;document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
 function runStep(){
@@ -376,7 +408,15 @@ let drift=Math.sin(time*.35)*.009;
  const original=Math.min(p,1);
  const dense=smooth(.40,.59,original)*(1-smooth(.66,.83,original));
  const ascent=clamp(p-harvestEnd);
- const pose=fly(world,Math.min(p,harvestEnd),p<=harvestEnd,ascent);
+ const shot=harvestView(p);
+ let pose;
+ if(!shot||shot.opacity<1)pose=fly(world,Math.min(p,harvestEnd),p<=harvestEnd,ascent);
+ if(shot){
+  const anchor=paintHarvest(shot);
+  if(anchor&&pose&&p>harvestEnd){
+   for(const key of ['x','y','size','angle','alpha'])pose[key]+=(anchor[key]-pose[key])*shot.opacity;
+  }else if(anchor)pose=anchor;
+ }
  if(p>harvestEnd)cupScene(p,pose);
  let ambient=1-smooth(1,1.18,p);
  let mist=(.14+dense*.38)*ambient;
