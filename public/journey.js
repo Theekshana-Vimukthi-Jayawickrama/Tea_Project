@@ -174,11 +174,13 @@ const harvestTakes = [
 ];
 const lastHarvestTake=harvestTakes[harvestTakes.length-1];
 let nearLeaves;
-// Each pose is a complete exposure, including both hands, the strap and the basket.
-let pickerSequence,lastPickProgress,pickPhase=0,pickTime=0,lastPickScroll=0;
+// The stills provide a lightweight first pass while the motion-compensated frames load.
+let pickerSequence,pickerMotion,lastPickProgress,pickPhase=0,pickTime=0,lastPickScroll=0;
 const pickPoses=[0,1,1,2,3,4,5,5,6,7,7,8];
+const pickBeats=[0,2,4,8,9,11,12,16,19,20,23,24,28,29,30,31,32,33,35,36,40,44,45,46,47];
 function pickerView(progress){
  pickerSequence??=imageAsset('harvest-picker-sequence');
+ pickerMotion??=imageAsset('harvest-picker-smooth');
  if(progress<1.04||!pickerSequence.naturalWidth)return;
  if(lastPickProgress===undefined){
   pickPhase=clamp((progress-1.04)/.19);lastPickScroll=time;
@@ -189,13 +191,18 @@ function pickerView(progress){
  }
  lastPickProgress=progress;pickTime=time;
  const cycle=(pickPhase%1+1)%1;
- return {picker:true,frame:pickPoses[Math.floor(cycle*pickPoses.length)],opacity:1};
+ if(pickerMotion.naturalWidth){
+  let frame=0;
+  while(frame<pickBeats.length-1&&pickBeats[frame+1]<=cycle*48)frame++;
+  return {picker:true,image:pickerMotion,grid:5,frame,opacity:1};
+ }
+ return {picker:true,image:pickerSequence,grid:3,frame:pickPoses[Math.floor(cycle*pickPoses.length)],opacity:1};
 }
-function paintPicker(frame){
- const iw=pickerSequence.naturalWidth/3,ih=pickerSequence.naturalHeight/3;
+function paintPicker({image,grid,frame}){
+ const iw=image.naturalWidth/grid,ih=image.naturalHeight/grid;
  const scale=Math.max(w/iw,h/ih),vw=w/scale,vh=h/scale;
  const x=clamp(iw*.715-vw/2,0,iw-vw),y=clamp(ih*.73-vh*.80,0,ih-vh);
- ctx.drawImage(pickerSequence,frame%3*iw+x,Math.floor(frame/3)*ih+y,vw,vh,0,0,w,h);
+ ctx.drawImage(image,frame%grid*iw+x,Math.floor(frame/grid)*ih+y,vw,vh,0,0,w,h);
 }
 function prepareHarvestTake(take){
  if(take.poses)return;
@@ -245,7 +252,7 @@ function harvestView(progress){
  return {take,travel,frame,opacity};
 }
 function paintHarvest(view){
- if(view.picker){paintPicker(view.frame);return;}
+ if(view.picker){paintPicker(view);return;}
  const {take,travel,frame,opacity}=view;
  const settled=Boolean(take.still);
  const image=settled?take.still:take.poses;
