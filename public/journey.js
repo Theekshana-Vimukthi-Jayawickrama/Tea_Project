@@ -169,7 +169,7 @@ function track(points,p){
 // the near branches follow the camera and the valley haze drifts independently.
 const harvestTakes = [
  {name:'pluck', stillSequence:'harvest-pluck-sharp', start:1.33, keys:4, eye:[.49,.51], level:[.50,.51]},
- {name:'carry', start:1.52, keys:3, eye:[.59,.52], level:[.64,.67]},
+ {name:'carry', stillSequence:'harvest-carry-sharp', start:1.52, keys:3, eye:[.54,.52], level:[.51,.55]},
  {name:'release', start:1.68, keys:4, eye:[.53,.55], level:[.59,.80]}
 ];
 const lastHarvestTake=harvestTakes[harvestTakes.length-1];
@@ -276,8 +276,7 @@ function paintHarvest(view){
  ctx.drawImage(image,offset+x,y,vw,vh,0,0,w,h);
  if(!take.stillSequence&&nearLeaves?.naturalWidth){
   // The nearby spray slides across the lens as the camera trucks along the row.
-  const strength=take.name==='carry'?.53:.38;
-  const size=Math.min(w*.62,h*.78)*strength;
+  const size=Math.min(w*.62,h*.78)*.38;
   ctx.globalAlpha=opacity;
   ctx.translate(size*(.06-.46*travel),h+size*.09);
   ctx.rotate(-.12);
@@ -580,7 +579,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['harvest-smile',1.28],['pluck',1.40],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['harvest-smile',1.28],['pluck',1.40],['carry',1.59],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
