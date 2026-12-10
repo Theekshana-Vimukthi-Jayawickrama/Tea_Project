@@ -168,13 +168,39 @@ function track(points,p){
 // Each take is a short, silent, motion-interpolated burst. Scroll selects a frame;
 // the near branches follow the camera and the valley haze drifts independently.
 const harvestTakes = [
- {name:'row', start:1.02, keys:3, eye:[.48,.58], level:[.47,.56]},
  {name:'pluck', start:1.33, keys:4, eye:[.48,.52], level:[.56,.60]},
  {name:'carry', start:1.52, keys:3, eye:[.59,.52], level:[.64,.67]},
  {name:'release', start:1.68, keys:4, eye:[.53,.55], level:[.59,.80]}
 ];
 const lastHarvestTake=harvestTakes[harvestTakes.length-1];
 let nearLeaves;
+// The wide picking shot and its hand poses use the same camera and basket.
+let pickerPortrait,pickerHand,lastPickProgress,pickPhase=0,pickTime=0,lastPickScroll=0;
+function pickerView(progress){
+ pickerPortrait??=imageAsset('harvest-picker');
+ pickerHand??=imageAsset('harvest-picker-hand');
+ if(progress<1.04||!pickerPortrait.naturalWidth||!pickerHand.naturalWidth)return;
+ if(lastPickProgress===undefined){
+  pickPhase=clamp((progress-1.04)/.19);lastPickScroll=time;
+ }else if(progress!==lastPickProgress){
+  pickPhase+=(progress-lastPickProgress)/.19;lastPickScroll=time;
+ }else if(time-lastPickScroll>.45){
+  pickPhase+=(time-pickTime)/4.6;
+ }
+ lastPickProgress=progress;pickTime=time;
+ const cycle=(pickPhase%1+1)%1;
+ return {picker:true,frame:Math.min(24,Math.floor(cycle*25)),opacity:1};
+}
+function paintPicker(frame){
+ const iw=pickerPortrait.naturalWidth,ih=pickerPortrait.naturalHeight;
+ const scale=Math.max(w/iw,h/ih),vw=w/scale,vh=h/scale;
+ const x=clamp(iw*.665-vw/2,0,iw-vw),y=clamp(ih*.75-vh*.80,0,ih-vh);
+ ctx.save();ctx.scale(scale,scale);ctx.translate(-x,-y);
+ ctx.drawImage(pickerPortrait,0,0);
+ const tw=pickerHand.naturalWidth/5,th=pickerHand.naturalHeight/5;
+ ctx.drawImage(pickerHand,frame%5*tw,Math.floor(frame/5)*th,tw,th,623,593,562,445);
+ ctx.restore();
+}
 function prepareHarvestTake(take){
  if(take.poses)return;
  take.poses=imageAsset('harvest-'+take.name+'-poses');
@@ -197,7 +223,12 @@ function prepareHarvestTake(take){
  video.src='assets/harvest-'+take.name+'.mp4';
 }
 function harvestView(progress){
+ if(progress<1.04||progress>=harvestTakes[0].start)lastPickProgress=undefined;
  if(progress<.78||progress>harvestEnd+.22)return;
+ if(progress<harvestTakes[0].start){
+  if(progress>1.18)prepareHarvestTake(harvestTakes[0]);
+  return pickerView(progress);
+ }
  let index=0;
  while(index+1<harvestTakes.length&&progress>=harvestTakes[index+1].start)index++;
  const take=harvestTakes[index],next=harvestTakes[index+1];
@@ -218,6 +249,7 @@ function harvestView(progress){
  return {take,travel,frame,opacity};
 }
 function paintHarvest(view){
+ if(view.picker){paintPicker(view.frame);return;}
  const {take,travel,frame,opacity}=view;
  const settled=Boolean(take.still);
  const image=settled?take.still:take.poses;
@@ -232,15 +264,9 @@ function paintHarvest(view){
  const x=clamp(fx*iw-vw/2,0,iw-vw),y=clamp(fy*ih-vh/2,0,ih-vh);
  ctx.save();ctx.globalAlpha=opacity;
  ctx.drawImage(image,offset+x,y,vw,vh,0,0,w,h);
- if(take===harvestTakes[0]){
-  const drift=(time*.013)%1;
-  ctx.globalAlpha=.10*opacity;
-  for(let side=-1;side<=0;side++)
-   ctx.drawImage(fog,(drift+side)*w,0,w,h*.36);
- }
  if(nearLeaves?.naturalWidth){
   // The nearby spray slides across the lens as the camera trucks along the row.
-  const strength=take===harvestTakes[0]?1:take===harvestTakes[2]?.53:.38;
+  const strength=take.name==='carry'?.53:.38;
   const size=Math.min(w*.62,h*.78)*strength;
   ctx.globalAlpha=opacity;
   ctx.translate(size*(.06-.46*travel),h+size*.09);
