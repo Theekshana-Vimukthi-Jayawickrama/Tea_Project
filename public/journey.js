@@ -15,10 +15,21 @@ const reservoir=imageAsset('samanala-wewa');
 const reservoirBounds={x:1370,y:290,w:306,h:153};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
-const otherWorkers=[
- {img:imageAsset('worker-left'),rect:subRect(33,25,147,139),offset:.4},
- {img:imageAsset('worker-right'),rect:subRect(471,3,129,136),offset:2.1}
+const fieldWorkers=[
+ {name:'left',rect:subRect(50,30,140,135),period:5.7,offset:.38},
+ {name:'right',rect:subRect(450,8,150,135),period:6.4,offset:.71},
+ {name:'front',rect:subRect(190,65,280,260),period:5.2,offset:0}
 ];
+// Trunk bases and canopy widths measured on the 990px plantation reference.
+const fieldTrees=[
+ [326,294,210,164],[398,147,52,34],[431,141,60,34],[487,127,65,46],
+ [528,119,68,40],[574,116,77,46],[623,105,71,38],[661,100,79,38],
+ [711,88,74,37],[729,154,77,45],[774,139,99,45],[816,117,87,37],
+ [843,105,107,38],[909,267,129,93],[912,87,100,47],[950,73,84,38]
+].map(([x,y,height,width])=>({
+  x:patch.x+x*patch.w/990,root:patch.y+y*patch.h/572,
+  height:height*patch.h/572,width:width*patch.w/990,phase:x*.018
+}));
 const harvestEnd=1+7/7.5,end=1+18.5/7.5;
 const cupLandscape=imageAsset('cup-landscape'),cupPortrait=imageAsset('cup-portrait'),brownShoot=imageAsset('tea-shoot-brown');
 const waterLandscape=imageAsset('cup-water-landscape'),waterPortrait=imageAsset('cup-water-portrait');
@@ -223,6 +234,17 @@ function fly(i,progress,renderLeaf=true,ascent=0){
   ctx.globalAlpha=1;
  }
  const rows=progress>=1.60?1:Math.ceil(h/5);
+ const fieldVisibility=smooth(.73,.86,progress)*(1-smooth(1.27,1.40,progress));
+ if(fieldVisibility>0){
+  for(const worker of fieldWorkers){
+   worker.img??=imageAsset('field-worker-'+worker.name);
+   worker.frame=Math.floor(((time/worker.period+worker.offset)%1)*64);
+  }
+  for(const tree of fieldTrees){
+   const breeze=.78*Math.sin(time*.85+tree.phase)+.22*Math.sin(time*1.41+tree.phase*.45);
+   tree.lean=tree.height*.025*breeze*fieldVisibility;
+  }
+ }
  const waterFrame=Math.floor(time*24)%64;
  const showRidge=ridgePlate.complete&&ridgePlate.naturalWidth&&ridgeCloud.complete&&ridgeCloud.naturalWidth;
  const phaseOfCloud=(.5+time/60)%1;
@@ -245,10 +267,26 @@ function fly(i,progress,renderLeaf=true,ascent=0){
     patchRow(waterfall,waterChannel,sx,sy,sw,step,y,hh,1,waterFrame%8,Math.floor(waterFrame/8),8);
    }
    patchRow(harvest,patch,sx,sy,sw,step,y,hh);
-   // Background pickers continue gathering leaves independently, even while scrolling pauses.
-   for(const worker of otherWorkers){
-    const cycle=(1+Math.sin(time*2.4+worker.offset))*.5;
-    patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,smooth(0,1,cycle));
+   if(fieldVisibility>0&&harvest.complete&&harvest.naturalWidth){
+    const wy=sy+step*.5;
+    for(const tree of fieldTrees){
+     const rise=(tree.root-wy)/tree.height,left=tree.x-tree.width/2;
+     if(rise<=0||rise>=1||sx>=left+tree.width||sx+sw<=left||sy<patch.y||sy+step>patch.y+patch.h)continue;
+     // Warp only the canopy strip. The base and both outer edges stay pinned.
+     const shift=tree.lean*smooth(0,.84,rise)*(1-smooth(.89,1,rise));
+     const strip=tree.width/4,sourceY=(sy-patch.y)*harvest.naturalHeight/patch.h;
+     const sourceH=step*harvest.naturalHeight/patch.h;
+     for(let band=0;band<3;band++){
+      const start=left+(band===0?0:band===1?strip:3*strip);
+      const length=band===1?2*strip:strip;
+      const dx=start+(band===0?0:shift),dw=length+(band===0?shift:band===2?-shift:0);
+      ctx.drawImage(harvest,(start-patch.x)*harvest.naturalWidth/patch.w,sourceY,length*harvest.naturalWidth/patch.w,sourceH,
+       (dx-sx)*w/sw,y,dw*w/sw,hh);
+     }
+    }
+    for(const worker of fieldWorkers){
+     patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,fieldVisibility,worker.frame%8,Math.floor(worker.frame/8),8);
+    }
    }
    // The main worker follows her scroll-driven harvest sequence.
    if(idx>0)patchRow(actions[idx-1],actionPatch,sx,sy,sw,step,y,hh);
@@ -412,7 +450,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['samanala-wewa',.695],['tea-rows',.94]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
