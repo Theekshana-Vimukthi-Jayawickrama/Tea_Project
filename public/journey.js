@@ -11,6 +11,8 @@ const ridge={x:606,y:156,w:305,h:112};
 const valleyMist=imageAsset('valley-mist');
 // The flow atlas is registered to this crop of the 2172 × 724 opening panorama.
 const waterChannel={x:940,y:276,w:80,h:110};
+const reservoir=imageAsset('samanala-wewa');
+const reservoirBounds={x:1370,y:290,w:306,h:153};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
 const otherWorkers=[
@@ -234,6 +236,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   patchRow(reservoir,reservoirBounds,sx,sy,sw,step,y,hh);
    if(showRidge&&sy+step>=ridge.y-18&&sy<=ridge.y+ridge.h+26&&sx<ridge.x+ridge.w+65&&sx+sw>ridge.x-65){
     patchRow(ridgePlate,ridge,sx,sy,sw,step,y,hh);
     for(const cloud of clouds)patchRow(ridgeCloud,cloud.rect,sx,sy,sw,step,y,hh,cloud.opacity);
@@ -409,7 +412,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['tea-rows',.94]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['samanala-wewa',.695],['tea-rows',.94]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
