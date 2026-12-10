@@ -6,7 +6,7 @@ const patch={x:1722,y:375,w:450,h:260};
 const actionPatch={x:1722+850*450/1650,y:375+385*260/953,w:600*450/1650,h:350*260/953};
 const imageAsset=(name)=>{const img=new Image();img.src='assets/'+name+'.webp';return img;};
 const waterfall=imageAsset('waterfall-current');
-const ridgePlate=imageAsset('ridge-beneath-cloud'), ridgeCloud=imageAsset('ridge-cloud');
+const ridgeCloud=imageAsset('ridge-cloud');
 const ridge={x:606,y:156,w:305,h:112};
 const valleyMist=imageAsset('valley-mist');
 // The flow atlas is registered to this crop of the 2172 × 724 opening panorama.
@@ -69,10 +69,10 @@ const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),smooth=(a,b,x)=>{let u=clamp(
 // The photographed ridge cloud moves out of the valley toward the viewer.
 // Overlap the end of one pass with the start of the next while both are faint.
 function ridgePass(phase){
- const scale=.83+.37*phase;
- return {rect:{x:ridge.x+ridge.w*(1-scale)*.50+42*(phase-.5),
-               y:ridge.y+ridge.h*(1-scale)*.19+10*(phase-.5),w:ridge.w*scale,h:ridge.h*scale},
-         opacity:Math.sin(Math.PI*phase)**2};
+ const scale=.94+.14*phase;
+ return {rect:{x:ridge.x+ridge.w*(1-scale)*.5+35*(phase-.5),
+               y:ridge.y+ridge.h*(1-scale)*.3-9*phase,w:ridge.w*scale,h:ridge.h*scale},
+         opacity:.42*Math.sin(Math.PI*phase)**2};
 }
 function newMistBank(now,initialProgress=0){
  const duration=82+42*Math.random();
@@ -107,13 +107,14 @@ function prepareSkyWind(){
  atlasCtx.putImageData(sky,0,0);
  atlasCtx.translate(width*2,0);atlasCtx.scale(-1,1);
  atlasCtx.drawImage(atlas,0,0,width,height,0,0,width,height);
- // Feather only the sky side of the skyline to preserve the original trees and rock.
- maskCtx.filter='blur(3px)';maskCtx.beginPath();maskCtx.moveTo(-16,-16);
- maskCtx.lineTo(-16,skyEdge[0]-10);
- skyEdge.forEach((edge,i)=>maskCtx.lineTo(i*24,edge-10));
- maskCtx.lineTo(width+16,skyEdge[skyEdge.length-1]-10);maskCtx.lineTo(width+16,-16);
+ // Let distant cloud contrast fall off gradually above the fixed ridge.
+ maskCtx.filter='blur(10px)';maskCtx.beginPath();maskCtx.moveTo(-48,-48);
+ maskCtx.lineTo(-48,skyEdge[0]-28);
+ skyEdge.forEach((edge,i)=>maskCtx.lineTo(i*24,edge-28));
+ maskCtx.lineTo(width+48,skyEdge[skyEdge.length-1]-28);maskCtx.lineTo(width+48,-48);
  maskCtx.closePath();maskCtx.fill();
- return {plate,ctx:plate.getContext('2d'),atlas,mask,frame:-1};
+ const ctx=plate.getContext('2d');
+ return {plate,ctx,clouds:ctx.createPattern(atlas,'repeat-x'),mask,frame:-1};
 }
 function movingSky(now){
  skyWind??=prepareSkyWind();
@@ -121,12 +122,12 @@ function movingSky(now){
  if(frame===s.frame)return s.plate;
  s.frame=frame;
  const {w:width,h:height}=skyBounds;
- // The cloud bank travels east at a steady pace; mirrored tile edges meet continuously.
- const offset=(frame/24*3.2)%(2*width),start=(2*width-offset)%(2*width);
- const first=Math.min(width,2*width-start);
+ const seconds=frame/24,offset=(seconds*2.4)%(2*width);
+ // Gentle wind shear changes the shape and pace of the upper wisps.
+ const shear=.025*Math.sin(seconds/18);
  s.ctx.clearRect(0,0,width,height);
- s.ctx.drawImage(s.atlas,start,0,first,height,0,0,first,height);
- if(first<width)s.ctx.drawImage(s.atlas,0,0,width-first,height,first,0,width-first,height);
+ s.clouds.setTransform(new DOMMatrix([1,0,shear,1,offset-height*.5*shear,0]));
+ s.ctx.fillStyle=s.clouds;s.ctx.fillRect(0,0,width,height);
  s.ctx.globalCompositeOperation='destination-in';s.ctx.drawImage(s.mask,0,0);
  s.ctx.globalCompositeOperation='source-over';
  return s.plate;
@@ -324,7 +325,6 @@ function fly(i,progress,renderLeaf=true,ascent=0){
   }
  }
  const waterFrame=Math.floor(time*24)%64;
- const showRidge=ridgePlate.complete&&ridgePlate.naturalWidth&&ridgeCloud.complete&&ridgeCloud.naturalWidth;
  const phaseOfCloud=(.5+time/60)%1;
  const clouds=[ridgePass(phaseOfCloud),ridgePass((phaseOfCloud+.5)%1)];
  let sky;
@@ -342,8 +342,8 @@ function fly(i,progress,renderLeaf=true,ascent=0){
     patchRow(sky,skyBounds,sx,sy,sw,step,y,hh);
    }
    patchRow(reservoir,reservoirBounds,sx,sy,sw,step,y,hh);
-   if(showRidge&&sy+step>=ridge.y-18&&sy<=ridge.y+ridge.h+26&&sx<ridge.x+ridge.w+65&&sx+sw>ridge.x-65){
-    patchRow(ridgePlate,ridge,sx,sy,sw,step,y,hh);
+   // Only translucent mist belongs above the moving sky. The rock is in the panorama.
+   if(ridgeCloud.naturalWidth&&sy+step>=ridge.y-18&&sy<=ridge.y+ridge.h+26&&sx<ridge.x+ridge.w+65&&sx+sw>ridge.x-65){
     for(const cloud of clouds)patchRow(ridgeCloud,cloud.rect,sx,sy,sw,step,y,hh,cloud.opacity);
    }
    if(sy+step>waterChannel.y && sy<waterChannel.y+waterChannel.h){
