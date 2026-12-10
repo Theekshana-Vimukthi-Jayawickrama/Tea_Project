@@ -81,6 +81,56 @@ function newMistBank(now,initialProgress=0){
   lift:.025+.06*Math.random(),strength:.29+.17*Math.random()};
 }
 const banks=[.23,.51,.82].map(age=>newMistBank(0,age));
+// Heights just above the treetops in opening.webp, sampled every 24 panorama pixels.
+const skyEdge=[197,191,190,190,195,206,212,215,214,220,222,221,221,222,221,221,225,229,235,240,236,229,224,213,199,198,195,190,187,187,183,177,174,171,162,153,153,168,182,194,203,213,218,220,216,216,222,228,241,261,274,282,286,292,294,298,300,303,304,310,315,318,319,322,323,327,333,338,341,338,333,330,330,328,329,327,327,327,325,322,319,318,312,312,307,305,303,297,297,298,300];
+const skyBounds={x:0,y:0,w:2172,h:342};
+let skyWind;
+function prepareSkyWind(){
+ const {w:width,h:height}=skyBounds;
+ const canvas=(width,height)=>{const el=document.createElement('canvas');el.width=width;el.height=height;return el;};
+ const atlas=canvas(width*2,height),atlasCtx=atlas.getContext('2d');
+ const mask=canvas(width,height),maskCtx=mask.getContext('2d');
+ const plate=canvas(width,height);
+ atlasCtx.drawImage(world,0,0,width,height,0,0,width,height);
+ const sky=atlasCtx.getImageData(0,0,width,height);
+ for(let x=0;x<width;x++){
+  const sample=x/24,index=Math.floor(sample),next=skyEdge[Math.min(index+1,skyEdge.length-1)];
+  const edge=Math.floor(skyEdge[index]+(next-skyEdge[index])*(sample-index));
+  // Extend the cloud edge a short distance behind the ridge and fade into distant haze.
+  for(let y=edge;y<height;y++){
+   const depth=y-edge,sourceY=edge-1-Math.round(38*(1-Math.exp(-depth/38)));
+   const a=(sourceY*width+x)*4,b=(y*width+x)*4;
+   sky.data[b]=sky.data[a];sky.data[b+1]=sky.data[a+1];sky.data[b+2]=sky.data[a+2];
+   sky.data[b+3]=Math.round(255*(1-smooth(0,32,depth)));
+  }
+ }
+ atlasCtx.putImageData(sky,0,0);
+ atlasCtx.translate(width*2,0);atlasCtx.scale(-1,1);
+ atlasCtx.drawImage(atlas,0,0,width,height,0,0,width,height);
+ // Feather only the sky side of the skyline to preserve the original trees and rock.
+ maskCtx.filter='blur(3px)';maskCtx.beginPath();maskCtx.moveTo(-16,-16);
+ maskCtx.lineTo(-16,skyEdge[0]-10);
+ skyEdge.forEach((edge,i)=>maskCtx.lineTo(i*24,edge-10));
+ maskCtx.lineTo(width+16,skyEdge[skyEdge.length-1]-10);maskCtx.lineTo(width+16,-16);
+ maskCtx.closePath();maskCtx.fill();
+ return {plate,ctx:plate.getContext('2d'),atlas,mask,frame:-1};
+}
+function movingSky(now){
+ skyWind??=prepareSkyWind();
+ const s=skyWind,frame=Math.floor(now*24);
+ if(frame===s.frame)return s.plate;
+ s.frame=frame;
+ const {w:width,h:height}=skyBounds;
+ // The cloud bank travels east at a steady pace; mirrored tile edges meet continuously.
+ const offset=(frame/24*3.2)%(2*width),start=(2*width-offset)%(2*width);
+ const first=Math.min(width,2*width-start);
+ s.ctx.clearRect(0,0,width,height);
+ s.ctx.drawImage(s.atlas,start,0,first,height,0,0,first,height);
+ if(first<width)s.ctx.drawImage(s.atlas,0,0,width-first,height,first,0,width-first,height);
+ s.ctx.globalCompositeOperation='destination-in';s.ctx.drawImage(s.mask,0,0);
+ s.ctx.globalCompositeOperation='source-over';
+ return s.plate;
+}
 function drawValleyMist(now,progress,density,visibility){
  if(visibility<=0||!valleyMist.naturalWidth)return;
  const tw=valleyMist.naturalWidth/2,th=valleyMist.naturalHeight/2;
@@ -277,6 +327,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  const showRidge=ridgePlate.complete&&ridgePlate.naturalWidth&&ridgeCloud.complete&&ridgeCloud.naturalWidth;
  const phaseOfCloud=(.5+time/60)%1;
  const clouds=[ridgePass(phaseOfCloud),ridgePass((phaseOfCloud+.5)%1)];
+ let sky;
  for(let r=0;r<rows;r++){
    const y=r*h/rows,hh=Math.min(h-y,h/rows+.7),v=(y+hh/2)/h,depth=smooth(.36,.98,v);
    const perspective=1+.09*depth*Math.sin(Math.PI*Math.min(progress,1));
@@ -286,6 +337,10 @@ function fly(i,progress,renderLeaf=true,ascent=0){
    const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
    const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
    ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   if(sy<skyBounds.h){
+    sky??=movingSky(time);
+    patchRow(sky,skyBounds,sx,sy,sw,step,y,hh);
+   }
    patchRow(reservoir,reservoirBounds,sx,sy,sw,step,y,hh);
    if(showRidge&&sy+step>=ridge.y-18&&sy<=ridge.y+ridge.h+26&&sx<ridge.x+ridge.w+65&&sx+sw>ridge.x-65){
     patchRow(ridgePlate,ridge,sx,sy,sw,step,y,hh);
