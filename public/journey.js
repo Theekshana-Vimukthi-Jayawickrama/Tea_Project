@@ -174,32 +174,28 @@ const harvestTakes = [
 ];
 const lastHarvestTake=harvestTakes[harvestTakes.length-1];
 let nearLeaves;
-// The wide picking shot and its hand poses use the same camera and basket.
-let pickerPortrait,pickerHand,lastPickProgress,pickPhase=0,pickTime=0,lastPickScroll=0;
+// Each pose is a complete exposure, including both hands, the strap and the basket.
+let pickerSequence,lastPickProgress,pickPhase=0,pickTime=0,lastPickScroll=0;
+const pickPoses=[0,1,1,2,3,4,5,5,6,7,7,8];
 function pickerView(progress){
- pickerPortrait??=imageAsset('harvest-picker');
- pickerHand??=imageAsset('harvest-picker-hand');
- if(progress<1.04||!pickerPortrait.naturalWidth||!pickerHand.naturalWidth)return;
+ pickerSequence??=imageAsset('harvest-picker-sequence');
+ if(progress<1.04||!pickerSequence.naturalWidth)return;
  if(lastPickProgress===undefined){
   pickPhase=clamp((progress-1.04)/.19);lastPickScroll=time;
  }else if(progress!==lastPickProgress){
   pickPhase+=(progress-lastPickProgress)/.19;lastPickScroll=time;
  }else if(time-lastPickScroll>.45){
-  pickPhase+=(time-pickTime)/4.6;
+  pickPhase+=(time-pickTime)/2.4;
  }
  lastPickProgress=progress;pickTime=time;
  const cycle=(pickPhase%1+1)%1;
- return {picker:true,frame:Math.min(24,Math.floor(cycle*25)),opacity:1};
+ return {picker:true,frame:pickPoses[Math.floor(cycle*pickPoses.length)],opacity:1};
 }
 function paintPicker(frame){
- const iw=pickerPortrait.naturalWidth,ih=pickerPortrait.naturalHeight;
+ const iw=pickerSequence.naturalWidth/3,ih=pickerSequence.naturalHeight/3;
  const scale=Math.max(w/iw,h/ih),vw=w/scale,vh=h/scale;
- const x=clamp(iw*.665-vw/2,0,iw-vw),y=clamp(ih*.75-vh*.80,0,ih-vh);
- ctx.save();ctx.scale(scale,scale);ctx.translate(-x,-y);
- ctx.drawImage(pickerPortrait,0,0);
- const tw=pickerHand.naturalWidth/5,th=pickerHand.naturalHeight/5;
- ctx.drawImage(pickerHand,frame%5*tw,Math.floor(frame/5)*th,tw,th,623,593,562,445);
- ctx.restore();
+ const x=clamp(iw*.715-vw/2,0,iw-vw),y=clamp(ih*.73-vh*.80,0,ih-vh);
+ ctx.drawImage(pickerSequence,frame%3*iw+x,Math.floor(frame/3)*ih+y,vw,vh,0,0,w,h);
 }
 function prepareHarvestTake(take){
  if(take.poses)return;
