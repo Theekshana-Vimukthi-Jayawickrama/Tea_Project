@@ -530,7 +530,7 @@ const labels=[
 ['Sabaragamuwa · Sri Lanka','Misty mountains — Sabaragamuwa','One mist. One taste.'],
 ['Misty mountains · Waterfalls and forest','Through the mountain mist…',''],
 ['Beyond the mist','Inside the misty mountains','The hidden tea land.'],
-['SABRA Ceylon Tea','Fresh leaves. Bold taste. Full aroma.','From the Hills, With Love.'],
+['SABRA Ceylon Tea','Fresh leaves. Bold taste. Full aroma.','field-work.subtitle'],
 ['The people behind the leaves','Harvested by hand.',''],
 ['','A smile in every leaf.',''],
 ['','Harvested by hand, with care.',''],

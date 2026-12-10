@@ -12,7 +12,7 @@
  ["Beyond the mist","කඳු බෑවුම දිගේ","பனிமூட்டத்திற்கு அப்பால்"],
  ["Inside the misty mountains","උදෑසන හිරු රැසින් ළපටි දළු දිලෙන තේ යායක් මැදින්","பனிமூடிய மலைகளுக்குள்"],
  ["The hidden tea land.","","மறைந்திருக்கும் தேயிலை நிலம்."],
- ["Fresh leaves. Bold taste. Full aroma.","නැවුම් දළු. ප්‍රබල රසය. පිරිපුන් සුවඳ.","புதிய இலைகள். செறிவான சுவை. நிறைவான மணம்."],
+ ["Fresh leaves. Bold taste. Full aroma.","දෑතින් නෙළන ළපටි දළු","புதிய இலைகள். செறிவான சுவை. நிறைவான மணம்."],
  ["The people behind the leaves","තේ දළු පිටුපස සිටින මිනිසුන්","தேயிலை இலைகளுக்குப் பின்னால் உள்ள மக்கள்"],
  ["Harvested by hand.","අතින් නෙළන ලද තේ දළු.","கைகளால் பறிக்கப்பட்டவை."],
  ["A smile in every leaf.","සෑම තේ දල්ලකම සිනහවක්.","ஒவ்வோர் இலையிலும் ஒரு புன்னகை."],
@@ -105,6 +105,8 @@
  ["© 2026 Sabra Ceylon Tea.","© 2026 Sabra Ceylon Tea.","© 2026 Sabra Ceylon Tea."]
  ];
  const map=new Map(rows.map(r=>[r[0],r]));
+ const [hillsEnglish,,hillsTamil]=map.get("From the Hills, With Love.");
+ map.set("field-work.subtitle",[hillsEnglish,"සෑම දල්ලකම කඳුකරයේ නැවුම් සුවඳ.",hillsTamil]);
  let lang='en';try{const saved=localStorage.getItem('sabra-language');if(['en','si','ta'].includes(saved))lang=saved;}catch{}
  const t=(str)=>{if(!str)return str;const r=map.get(str);return r?r[lang==='si'?1:lang==='ta'?2:0]:str;};
  const nodes=[];const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
