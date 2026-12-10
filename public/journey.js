@@ -16,9 +16,9 @@ const reservoirBounds={x:1370,y:290,w:306,h:153};
 const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
 const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
 const fieldWorkers=[
- {name:'left',rect:subRect(50,30,140,135),period:5.7,offset:.38},
- {name:'right',rect:subRect(450,8,150,135),period:6.4,offset:.71},
- {name:'front',rect:subRect(190,65,280,260),period:5.2,offset:0}
+ {name:'left',rect:subRect(50,30,140,135),grid:8,period:5.7,offset:.38},
+ {name:'right',rect:subRect(450,8,150,135),grid:8,period:6.4,offset:.71},
+ {name:'front',rect:subRect(190,65,280,260),grid:5,period:2.9,offset:0}
 ];
 // Trunk bases and canopy widths measured on the 990px plantation reference.
 const fieldTrees=[
@@ -172,6 +172,8 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  const baseW=Math.min(i.width*.62,w/cover),baseH=baseW/ratio;
  const mobile=clamp((1.5-ratio)/.9);
  let cx=track([[0,.335+.05*mobile],[.20,.393],[.36,.445],[.53,.56],[.65,.65],[.81,.80],[1,.925]],Math.min(progress,1));
+ // Give the working hand and front basket room at the right edge of a portrait viewport.
+ cx+=.009*mobile*smooth(.88,1,progress);
  let cy=track([[0,.50],[.20,.43],[.36,.44],[.53,.61],[.65,.58],[.81,.58],[1,.70]],Math.min(progress,1));
  let zoom=track([[0,1],[.20,1.35],[.36,2.35],[.53,2.65],[.65,2.35],[.81,2.1],[1,2.8]],Math.min(progress,1));
  const u=clamp((progress-1)/.6);
@@ -238,7 +240,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
  if(fieldVisibility>0){
   for(const worker of fieldWorkers){
    worker.img??=imageAsset('field-worker-'+worker.name);
-   worker.frame=Math.floor(((time/worker.period+worker.offset)%1)*64);
+   worker.frame=Math.floor(((time/worker.period+worker.offset)%1)*worker.grid*worker.grid);
   }
   for(const tree of fieldTrees){
    const breeze=.78*Math.sin(time*.85+tree.phase)+.22*Math.sin(time*1.41+tree.phase*.45);
@@ -285,7 +287,7 @@ function fly(i,progress,renderLeaf=true,ascent=0){
      }
     }
     for(const worker of fieldWorkers){
-     patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,fieldVisibility,worker.frame%8,Math.floor(worker.frame/8),8);
+     patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,fieldVisibility,worker.frame%worker.grid,Math.floor(worker.frame/worker.grid),worker.grid);
     }
    }
    // The main worker follows her scroll-driven harvest sequence.
