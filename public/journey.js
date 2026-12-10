@@ -168,7 +168,7 @@ function track(points,p){
 // Each take is a short, silent, motion-interpolated burst. Scroll selects a frame;
 // the near branches follow the camera and the valley haze drifts independently.
 const harvestTakes = [
- {name:'pluck', start:1.33, keys:4, eye:[.48,.52], level:[.56,.60]},
+ {name:'pluck', stillSequence:'harvest-pluck-sharp', start:1.33, keys:4, eye:[.49,.51], level:[.50,.51]},
  {name:'carry', start:1.52, keys:3, eye:[.59,.52], level:[.64,.67]},
  {name:'release', start:1.68, keys:4, eye:[.53,.55], level:[.59,.80]}
 ];
@@ -206,6 +206,10 @@ function paintPicker({image,grid,frame}){
 }
 function prepareHarvestTake(take){
  if(take.poses)return;
+ if(take.stillSequence){
+  take.poses=imageAsset(take.stillSequence);
+  return;
+ }
  take.poses=imageAsset('harvest-'+take.name+'-poses');
  if(!nearLeaves)nearLeaves=imageAsset('harvest-near-leaves');
  const video=document.createElement('video');
@@ -267,7 +271,7 @@ function paintHarvest(view){
  const x=clamp(fx*iw-vw/2,0,iw-vw),y=clamp(fy*ih-vh/2,0,ih-vh);
  ctx.save();ctx.globalAlpha=opacity;
  ctx.drawImage(image,offset+x,y,vw,vh,0,0,w,h);
- if(nearLeaves?.naturalWidth){
+ if(!take.stillSequence&&nearLeaves?.naturalWidth){
   // The nearby spray slides across the lens as the camera trucks along the row.
   const strength=take.name==='carry'?.53:.38;
   const size=Math.min(w*.62,h*.78)*strength;
@@ -573,7 +577,7 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
+const entryProgress=new Map([['harvest',1.19],['pluck',1.40],['waterfall',.35],['forest',.51],['samanala-wewa',.695],['tea-rows',.94],['field-work',1.015]]).get(entryScene);
 if(entryProgress!==undefined){
  window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
