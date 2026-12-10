@@ -1,36 +1,42 @@
-name: Verify original SABRA media
+name: Verify the original SABRA homepage
 on:
   push:
     branches: [sabra-original-recovery]
 permissions:
   contents: read
 jobs:
-  verify-public-media:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - name: Compare published artwork with the supplied files
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Check the production homepage and assets
+        shell: bash
         run: |
-          python - <<'PY'
-          from base64 import b64encode
-          from concurrent.futures import ThreadPoolExecutor
-          from hashlib import sha256
-          from textwrap import wrap
-          from urllib.request import urlopen
-          expected = {"basket-detail.webp":"ff9062610be2853de97af52ae92af76bea1642af8745c9ae7e41431093a498ef","brew-01.webp":"46f61c1a2705ef81506afc7243ab01dc9608432758427d1f534d088144ec7617","brew-02.webp":"746bd2e1a4da79accff2766fa41afdb8c503216ea065ea0c4f192c32bfc30063","brew-03.webp":"f708a315e7a7beae736a64cb012eef2b928f448d5d49075f6533aeb9e0a51cfd","brew-04.webp":"f690e382a76e9a2aa5cdc7db2a2cbacd01afe874d54ed80656179534fab9577e","brew-05.webp":"043c7cd114a380a8930e33f70abef410689ec70d4743f32746d4d16d184ffcef","brew-06.webp":"783487e8478c3a92b735fddd405ecaebb65cc530ea3149ab8f2e5db9bbf062b3","cup-landscape.webp":"e01e4e4445f32c29382f843d578b216eacb21177df090d7413d8912664c6e439","cup-portrait.webp":"4307388df6324b5ec3be2c7ec3da5c4273d861f2f9b9704df3ac871158125bc7","cup-water-landscape.webp":"1a89ab52f84269cea6c781b15f5ee01f9606571181d3b7b194b04b7cbab01eef","cup-water-portrait.webp":"d18fe2a360aab7f6e335a526696abac4d473106d6cf58124fc03889a94d85e04","cup-water-wide-landscape.webp":"874b0b24757850635f98d6ede4bba12ddea08cd1a9067eeb443e3ccc4d701ede","cup-water-wide-portrait.webp":"7acd340fa3e2480b1f1c4d7da3708152b86464bbd24ea833d4a7dd38deeb0df1","favicon.png":"0d475e9b46b9fb67998b046e1de7f392ef449d625cbc2643b222f9408b66ecc3","opening.webp":"5c098f22bfce6e1280fd6e514bcf9bc8d8de60099a459dd3d56cffa8227909f0","pack-front.webp":"8303a7eb45d23996f99b5a41ecaabbd295cdc085388ac918d19dafea9db4f163","sabra-diamond.webp":"344acf3ed780b637c0658245aa18da5305277e05caa8b2c81c233e272b19179f","sabra-logo.webp":"eb571651d51104fff4410b508c22bdac4a61cc4cea9a36b90840b6856630323a","tea-action-0.webp":"f7e66c524330165cd7874f60b04be53b2ab082da646cfb15a6e515447cccadda","tea-action-1.webp":"5acb2a754b36aa8221c46dea06abdf85d233e20b4d907027c7ac15b0e58bbfc9","tea-action-2.webp":"e9474ef7e77bcd7e415f627378e32d325e0db24e1036106bbd630c086b4dbd9e","tea-action-3.webp":"c7ce0d4435f7e01a26ed36341667008b5ab3891113174df0f3d3e15937478e12","tea-harvest-detail.webp":"0c30f8f031e22b8433d6752e2126dbd7081fe7d9323fcfb19779ac801f2f34ee","tea-shoot-brown.webp":"e30dee8b025415342a23f440b55fc6b222dadfe5de2d4449e92b99745a9d5072","tea-shoot.webp":"4fcdc8ab89e6674c920348e28871d57f863523cac5a19cabf13782fd6a36e25f","why-01.webp":"b95078d0550f491962a1b6271153323d42235650a60c98c69222b67ed7e6b75f","why-02.webp":"a896daf1de941e8bf5c4ba5d8f2b994093b1e296b9a2fadfce7160d7ddcf09bd","why-03.webp":"768e9b5fd106a572107f09ea236198a62540e547883e0a07fe37174a34a27444","why-04.webp":"d3c482ae98c0dd501b4e1054a458ff14da86e73ac9fea843a26340c3800ca9e9","why-05.webp":"0a39f65512d77f173ab8acff926952d2fe56de4b8fa31745d4afce39b5b7c552","why-06.webp":"5293eb78f69ee65feb463d8370971d61f7d990e83622f5145198d168ddd00115","worker-left.webp":"c565b3b760e9406d78acf93a90db3c936175828ba9c0a456e2f932c34d8b70a7","worker-right.webp":"fbd80c9494e3bd317c436d4e428863d7e2ddec1f444e789f3107cce23ffef609"}
-          origin = 'https://sabra-mist-journey.theekshana-5213.chatgpt.site/assets/'
-          def read(name):
-              with urlopen(origin + name, timeout=18) as response:
-                  data = response.read(3_000_001)
-              if len(data) > 3_000_000 or not (data.startswith(b'RIFF') or data.startswith(b'\x89PNG')):
-                  raise SystemExit('Invalid image payload: ' + name)
-              return name, data, sha256(data).hexdigest()
-          with ThreadPoolExecutor(max_workers=5) as workers:
-              for name, data, checksum in workers.map(read, sorted(expected)):
-                  print(f'SABRA_ASSET_HASH {name} {checksum} {len(data)}')
-                  if expected[name] != checksum:
-                      print(f'SABRA_PUBLIC_START /assets/{name} {checksum}')
-                      for part in wrap(b64encode(data).decode('ascii'), 180):
-                          print('SABRA_PUBLIC_BYTES ' + part)
-                      print(f'SABRA_PUBLIC_END /assets/{name}')
-          PY
+          npm start -- --hostname 127.0.0.1 --port 3017 > /tmp/sabra-next.log 2>&1 &
+          for attempt in $(seq 1 25); do
+            if curl --fail --silent http://127.0.0.1:3017/ -o /tmp/sabra-home.html; then break; fi
+            sleep 1
+          done
+          cat /tmp/sabra-next.log
+          cmp public/index.html /tmp/sabra-home.html
+          for source in brew.js i18n.js journey.js logo.js shop.css shop.js why.js; do
+            curl --fail --silent --show-error "http://127.0.0.1:3017/$source" -o /tmp/sabra-file
+            cmp "public/$source" /tmp/sabra-file
+          done
+          curl --fail --silent --show-error http://127.0.0.1:3017/assets/opening.webp -o /tmp/sabra-opening.webp
+          cmp public/media/opening.webp /tmp/sabra-opening.webp
+          status=$(curl --silent --show-error -o /tmp/sabra-order.json -w '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"name":"Sample order","phone":"+94700000000","address":"Test address","quantity":"2","requestId":"130f653e-9eef-4a30-a301-916e39d8fb3a"}' \
+            http://127.0.0.1:3017/api/orders)
+          test "$status" = 503
+          echo 'Original homepage, all seven source files, original opening image, and order API request format verified.'

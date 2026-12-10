@@ -1,0 +1,336 @@
+(()=>{"use strict";
+const c=document.getElementById('scene'),ctx=c.getContext('2d',{alpha:false}),journey=document.getElementById('journey'),copy=document.getElementById('copy'),heading=document.getElementById('heading'),sub=document.getElementById('sub'),eyebrow=document.getElementById('eyebrow'),leaf=document.getElementById('leaf'),dots=[...document.querySelectorAll('.rail i')],chapter=document.getElementById('chapter'),hint=document.getElementById('hint'),pause=document.getElementById('pause');
+const world=new Image();world.src='assets/opening.webp';
+const harvest=new Image();harvest.src='assets/tea-harvest-detail.webp';
+const patch={x:1722,y:375,w:450,h:260};
+const actionPatch={x:1722+850*450/1650,y:375+385*260/953,w:600*450/1650,h:350*260/953};
+const imageAsset=(name)=>{const img=new Image();img.src='assets/'+name+'.webp';return img;};
+const subRect=(x,y,w,h)=>({x:actionPatch.x+x*actionPatch.w/600,y:actionPatch.y+y*actionPatch.h/350,w:w*actionPatch.w/600,h:h*actionPatch.h/350});
+const baskets=subRect(182,78,204,204),basketDetail=imageAsset('basket-detail'),teaShoot=imageAsset('tea-shoot');
+const otherWorkers=[
+ {img:imageAsset('worker-left'),rect:subRect(33,25,147,139),offset:.4},
+ {img:imageAsset('worker-right'),rect:subRect(471,3,129,136),offset:2.1}
+];
+const harvestEnd=1+7/7.5,end=1+18.5/7.5;
+const cupLandscape=imageAsset('cup-landscape'),cupPortrait=imageAsset('cup-portrait'),brownShoot=imageAsset('tea-shoot-brown');
+const waterLandscape=imageAsset('cup-water-landscape'),waterPortrait=imageAsset('cup-water-portrait');
+const wideLandscape=imageAsset('cup-water-wide-landscape'),widePortrait=imageAsset('cup-water-wide-portrait');
+const brewCanvas=document.createElement('canvas'),brewCtx=brewCanvas.getContext('2d');
+const actions=Array.from({length:4},(_,j)=>{const img=new Image();img.src='assets/tea-action-'+j+'.webp';return img;});
+const fog=document.createElement('canvas');fog.width=512;fog.height=256;let fc=fog.getContext('2d');let seed=129;function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}for(let i=0;i<120;i++){let x=rand()*512,y=70+rand()*120,r=25+rand()*75;let g=fc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(222,237,230,.15)');g.addColorStop(1,'rgba(222,237,230,0)');fc.fillStyle=g;fc.fillRect(x-r,y-r,r*2,r*2)}
+const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),smooth=(a,b,x)=>{let u=clamp((x-a)/(b-a));return u*u*(3-2*u)};
+let w=0,h=0,p=0,target=0,time=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,current=-1;
+function resize(){let d=Math.min(devicePixelRatio,1.6);w=Math.round(c.clientWidth*d);h=Math.round(c.clientHeight*d);c.width=w;c.height=h;scroll()}
+function scroll(){const max=Math.max(1,journey.offsetHeight-c.clientHeight),original=Math.max(1,max-innerHeight*18.5);target=scrollY<=original?clamp(scrollY/original):1+(end-1)*clamp((scrollY-original)/(max-original||1))}
+window.addEventListener('resize',resize);window.addEventListener('scroll',scroll,{passive:true});resize();p=target;
+function updatePause(){const msg=window.sabraI18n.t(paused?'Resume environmental motion':'Pause environmental motion');pause.textContent=paused?'▶':'❚❚';pause.setAttribute('aria-label',msg);pause.title=msg;}pause.onclick=()=>{paused=!paused;updatePause();};addEventListener('sabra-language',updatePause);updatePause();
+// The entire flight shares one fixed terrain with a high-resolution tea-row detail patch.
+function track(points,p){
+ let n=0;while(n<points.length-2&&p>points[n+1][0])n++;
+ let a=points[n],b=points[n+1],t=clamp((p-a[0])/(b[0]-a[0]));
+ // Smooth cubic interpolation with shared tangents between camera waypoints.
+ let prev=points[Math.max(0,n-1)],next=points[Math.min(points.length-1,n+2)];
+ let m0=(b[1]-prev[1])/(b[0]-prev[0]||1),m1=(next[1]-a[1])/(next[0]-a[0]||1);
+ let d=b[0]-a[0];return (2*t*t*t-3*t*t+1)*a[1]+(t*t*t-2*t*t+t)*d*m0+(-2*t*t*t+3*t*t)*b[1]+(t*t*t-t*t)*d*m1;
+}
+function fly(i,progress,renderLeaf=true,ascent=0){
+ if(!i.complete||!i.naturalWidth)return;
+ const ratio=w/h, cover=Math.max(w/i.width,h/i.height);
+ const baseW=Math.min(i.width*.62,w/cover),baseH=baseW/ratio;
+ const mobile=clamp((1.5-ratio)/.9);
+ let cx=track([[0,.335+.05*mobile],[.20,.393],[.36,.445],[.53,.56],[.65,.65],[.81,.80],[1,.925]],Math.min(progress,1));
+ let cy=track([[0,.50],[.20,.43],[.36,.44],[.53,.61],[.65,.58],[.81,.58],[1,.70]],Math.min(progress,1));
+ let zoom=track([[0,1],[.20,1.35],[.36,2.35],[.53,2.65],[.65,2.35],[.81,2.1],[1,2.8]],Math.min(progress,1));
+ const u=clamp((progress-1)/.6);
+ const drop=clamp((progress-1.60)/(harvestEnd-1.60));
+ const fall=clamp((drop-.33)/.53);
+ const leafX=.395-.018*fall+Math.sin(fall*Math.PI)*.025;
+ const leafY=.413+.102*Math.pow(fall,1.5);
+ if(progress>1){
+  // Same landscape coordinates, first reveal all pickers, then follow the main woman's hand.
+  const approach=smooth(0,.69,u);
+  const oldH=Math.max(92,Math.min(125,104+mobile*20));
+  const focus=smooth(.68,1,u);
+  const handX=track([[.68,.56],[.76,.65],[.83,.61],[.92,.47],[1,.45]],u);
+  const handY=track([[.68,.56],[.76,.67],[.83,.50],[.92,.46],[1,.48]],u);
+  let targetX=actionPatch.x+actionPatch.w*(.56+.05*mobile+(handX-.56-.05*mobile)*focus);
+  let targetY=actionPatch.y+actionPatch.h*(.56+(handY-.56)*focus);
+  let finalH=oldH+(Math.max(60,78*mobile)-oldH)*focus;
+  if(progress>1.60){
+    const macro=smooth(0,.34,drop);
+    const macroX=baskets.x+baskets.w*leafX;
+    const macroY=baskets.y+baskets.h*(leafY+.008);
+    targetX+=(macroX-targetX)*macro;
+    targetY+=(macroY-targetY)*macro;
+    const macroH=Math.max(23,15/ratio);
+    finalH=finalH*Math.pow(macroH/finalH,macro);
+  }
+  cx=cx+(targetX/i.width-cx)*approach;
+  cy=cy+(targetY/i.height-cy)*approach;
+  zoom=zoom*Math.pow(baseW/(finalH*ratio*zoom),approach);
+ }
+ // Capture the exact landed-leaf pose before the camera departs the basket.
+ // The ascent uses the SAME panoramic scene and anchored detail patches, never a sky photo swap.
+ let landedPose;
+ if(progress>1.60){
+   const sw=baseW/zoom,sh=baseH/zoom;
+   const left=clamp(cx*i.width-sw/2,0,i.width-sw),top=clamp(cy*i.height-sh/2,0,i.height-sh);
+   landedPose={x:(baskets.x+baskets.w*leafX-left)/sw*w,
+     y:(baskets.y+baskets.h*leafY-top)/sh*h,size:baskets.w*.107/sw*w,
+     angle:-.22+fall*1.25+Math.sin(fall*8)*.14,alpha:smooth(.12,.26,drop)*(1-.55*smooth(.84,.98,fall))};
+ }
+ if(ascent>0){
+   const a=clamp(ascent,0,.78);
+   const initialH=baseH/zoom,initialX=cx,initialY=cy;
+   // Rise past the woman's shoulder, reveal the tea rows, then climb above the existing mountains.
+   cx=track([[0,initialX],[.055,initialX-.002],[.13,.925],[.24,.895],[.36,.79],[.48,.68],[.61,.59],[.78,.55]],a);
+   cy=track([[0,initialY],[.055,initialY-.035],[.13,.63],[.24,.53],[.36,.38],[.48,.23],[.61,.15],[.78,.12]],a);
+   const height=Math.exp(track([[0,Math.log(initialH)],[.055,Math.log(initialH*1.24)],[.13,Math.log(83+mobile*20)],[.24,Math.log(185+mobile*35)],[.36,Math.log(285+mobile*35)],[.48,Math.log(258+mobile*45)],[.61,Math.log(202+mobile*40)],[.78,Math.log(190+mobile*40)]],a));
+   zoom=baseH/height;
+ }
+ const phase=clamp((u-.68)/.32)*4;
+ const idx=Math.min(4,Math.floor(phase)),mix=smooth(0,1,phase-idx);
+ function patchRow(img,rect,sx,sy,sw,step,y,hh,opacity=1){
+  if(!img.complete||!img.naturalWidth||opacity<=0)return;
+  const x0=Math.max(sx,rect.x),x1=Math.min(sx+sw,rect.x+rect.w);
+  const y0=Math.max(sy,rect.y),y1=Math.min(sy+step,rect.y+rect.h);
+  if(x1<=x0||y1<=y0)return;
+  ctx.globalAlpha=opacity;
+  ctx.drawImage(img,(x0-rect.x)/rect.w*img.naturalWidth,(y0-rect.y)/rect.h*img.naturalHeight,(x1-x0)/rect.w*img.naturalWidth,(y1-y0)/rect.h*img.naturalHeight,(x0-sx)/sw*w,y+(y0-sy)/step*hh,(x1-x0)/sw*w,(y1-y0)/step*hh);
+  ctx.globalAlpha=1;
+ }
+ const rows=progress>=1.60?1:Math.ceil(h/5);
+ for(let r=0;r<rows;r++){
+   const y=r*h/rows,hh=Math.min(h-y,h/rows+.7),v=(y+hh/2)/h,depth=smooth(.36,.98,v);
+   const perspective=1+.09*depth*Math.sin(Math.PI*Math.min(progress,1));
+   const sw=baseW/(zoom*perspective),sh=baseH/(zoom*perspective);
+   const wind=Math.sin(time*1.5+v*19)*depth*depth*i.width*.0009*(1-smooth(1.43,1.60,progress));
+   const parallax=depth*Math.sin(Math.PI*Math.min(progress,1))*i.width*.018;
+   const sx=clamp(cx*i.width-sw/2+wind+parallax,0,i.width-sw);
+   const step=Math.max(progress>1.45?.025:.5,hh*sh/h);
+   const sy=clamp(cy*i.height+(v-.5)*sh-step/2,0,i.height-step);
+   ctx.drawImage(i,sx,sy,sw,step,0,y,w,hh);
+   patchRow(harvest,patch,sx,sy,sw,step,y,hh);
+   // Background pickers continue gathering leaves independently, even while scrolling pauses.
+   for(const worker of otherWorkers){
+    const cycle=(1+Math.sin(time*2.4+worker.offset))*.5;
+    patchRow(worker.img,worker.rect,sx,sy,sw,step,y,hh,smooth(0,1,cycle));
+   }
+   // The main worker follows her scroll-driven harvest sequence.
+   if(idx>0)patchRow(actions[idx-1],actionPatch,sx,sy,sw,step,y,hh);
+   if(idx<4&&mix>0)patchRow(actions[idx],actionPatch,sx,sy,sw,step,y,hh,mix);
+   if(progress>1.60)patchRow(basketDetail,baskets,sx,sy,sw,step,y,hh,smooth(0,.30,drop));
+   // Narrow animated waterfall texture, anchored to the terrain.
+   if(sy/i.height>.394&&sy/i.height<.477){
+     const waterfallX=i.width*(.440+(sy/i.height-.394)*.055);
+     const waterWidth=i.width*.005;
+     const left=waterfallX-waterWidth/2,dx=(left-sx)/sw*w,dw=waterWidth/sw*w;
+     if(dx>-dw&&dx<w){
+       const phase=(Math.sin(time*8-sy*.22)+1)*.5;
+       ctx.globalAlpha=.12+.20*phase;
+       ctx.drawImage(i,left,clamp(sy-1-2*phase,0,i.height-step),waterWidth,step,dx,y,dw,hh);
+       ctx.globalAlpha=1;
+     }
+   }
+ }
+ if(landedPose&&teaShoot.complete&&teaShoot.naturalWidth){
+  if(renderLeaf)drawShoot(landedPose,0);
+  return landedPose;
+ }
+}
+// One shared animated leaf bridges the real-space basket and the symbolic tea-cup reveal.
+function drawShoot(pose,brown){
+ if(!teaShoot.complete||!teaShoot.naturalWidth||pose.alpha<=0)return;
+ const {x,y,size,angle,alpha}=pose,ih=size*teaShoot.naturalHeight/teaShoot.naturalWidth;
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+ const hasBrown=brownShoot.complete&&brownShoot.naturalWidth;
+ ctx.globalAlpha=alpha*(hasBrown?1-brown:1);
+ ctx.drawImage(teaShoot,-size*.5,-ih*.5,size,ih);
+ if(hasBrown&&brown>0){
+   ctx.globalAlpha=alpha*brown;
+   ctx.drawImage(brownShoot,-size*.5,-ih*.5,size,ih);
+ }
+ ctx.restore();
+}
+// The same leaf rises out of the basket, flutters in the mountain breeze, dries and breaks into tea.
+function cupScene(progress,pose){
+ const u=clamp((progress-harvestEnd)/(end-harvestEnd));
+ const portrait=w/h<.85&&cupPortrait.complete&&cupPortrait.naturalWidth;
+ const img=portrait?cupPortrait:cupLandscape,clear=portrait?waterPortrait:waterLandscape;
+ const ready=img.complete&&img.naturalWidth;
+ const min=Math.min(w,h);
+ const start=pose||{x:w*.5,y:h*.49,size:min*.2,angle:1.17,alpha:.45};
+ // Mist is an atmospheric overlay on the continuous ascent; the mountain/sky stays the same image.
+ const skyMist=smooth(.065,.26,u)*(1-smooth(.48,.72,u));
+ if(skyMist>0){
+   for(let j=0;j<4;j++){
+    const shift=((time*.022*(j+1)+u*.34+j*.24)%1)*w;
+    ctx.globalAlpha=skyMist*(.125+j*.028);
+    const yy=h*(.08+j*.25);
+    ctx.drawImage(fog,-shift,yy-h*.21,w*1.35,h*.64);
+    ctx.drawImage(fog,w*1.35-shift,yy-h*.21,w*1.35,h*.64);
+   }ctx.globalAlpha=1;
+ }
+ const cupAlpha=smooth(.35,.67,u);
+ let liquidX=w*.49,liquidY=h*.61,dw=w,dh=h,dx=0,dy=0;
+ if(ready&&cupAlpha>0){
+   // The cup begins far away in the wider version of the same tabletop.
+   // The camera steadily approaches; its final geometry matches the original photo exactly.
+   const approach=smooth(.36,.82,u),scale=Math.max(w/img.naturalWidth,h/img.naturalHeight)*(.60+.425*approach);
+   dw=img.naturalWidth*scale;dh=img.naturalHeight*scale;dx=(w-dw)/2;dy=(h-dh)/2+h*.12*(1-approach);
+   const ax=portrait?.466:.492,ay=portrait?.60:.618;
+   liquidX=dx+dw*ax;liquidY=dy+dh*ay;
+   const brew=smooth(.89,.995,u);
+   const hasClear=clear.complete&&clear.naturalWidth;
+   const wide=portrait?widePortrait:wideLandscape;
+   ctx.globalAlpha=cupAlpha;
+   if(wide.complete&&wide.naturalWidth){
+     ctx.drawImage(wide,dx-dw*.5,dy-dh*.5,dw*2,dh*2);
+     window.sabraBrand?.decal(ctx,dx-dw*.5+dw*2*(portrait?.48:.495),dy-dh*.5+dh*2*(portrait?.625:.703),dw*2*(portrait?.08:.034),dh*2*(portrait?.042:.048),.9);
+     ctx.globalAlpha=cupAlpha*smooth(.70,.83,u);
+     ctx.drawImage(hasClear?clear:img,dx,dy,dw,dh);
+   }else{ctx.drawImage(hasClear?clear:img,dx,dy,dw,dh);}
+   ctx.globalAlpha=1;
+   // Amber blooms outward through clear water from the exact spot where the fragments touch it.
+   if(hasClear&&brew>0){
+    if(brew>=.999){ctx.drawImage(img,dx,dy,dw,dh);}
+    else {
+      if(brewCanvas.width!==img.naturalWidth||brewCanvas.height!==img.naturalHeight){brewCanvas.width=img.naturalWidth;brewCanvas.height=img.naturalHeight;}
+      const bw=brewCanvas.width,bh=brewCanvas.height;
+      brewCtx.clearRect(0,0,bw,bh);brewCtx.globalCompositeOperation='source-over';
+      brewCtx.drawImage(img,0,0,bw,bh);
+      brewCtx.globalCompositeOperation='destination-in';
+      brewCtx.save();brewCtx.translate(ax*bw,ay*bh);
+      brewCtx.scale((portrait?.28:.17)*bw,(portrait?.125:.215)*bh);
+      const r=.025+brew*1.8,g=brewCtx.createRadialGradient(0,0,0,0,0,r);
+      g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.45,'rgba(0,0,0,.95)');g.addColorStop(1,'rgba(0,0,0,0)');
+      brewCtx.fillStyle=g;brewCtx.fillRect(-4,-4,8,8);brewCtx.restore();brewCtx.globalCompositeOperation='source-over';
+      ctx.globalAlpha=cupAlpha;ctx.drawImage(brewCanvas,dx,dy,dw,dh);ctx.globalAlpha=1;
+      // The final phase evens out the colour across the entire liquid surface.
+      ctx.globalAlpha=smooth(.58,1,brew)*cupAlpha;ctx.drawImage(img,dx,dy,dw,dh);ctx.globalAlpha=1;
+    }
+   }
+   // The exact logo is composited in the cup's own image coordinates and follows camera zoom.
+   const logoAlpha=wide.complete&&wide.naturalWidth?smooth(.70,.83,u):1;
+   window.sabraBrand?.decal(ctx,dx+dw*(portrait?.466:.492),dy+dh*(portrait?.752:.841),dw*(portrait?.17:.081),dh*(portrait?.075:.105),cupAlpha*logoAlpha*.94);
+ }
+ // A passing cloud softens the intentional transition to the cup without hiding or replacing the leaf.
+ const passingMist=smooth(.33,.46,u)*(1-smooth(.56,.72,u));
+ if(passingMist>0){
+   ctx.globalAlpha=passingMist*.32;
+   ctx.drawImage(fog,-w*.15,h*(.22-.30*smooth(.33,.72,u)),w*1.4,h*.95);
+   ctx.globalAlpha=1;
+ }
+ // Smooth leaf trajectory including wind-driven lateral changes and tumbling.
+ const rise=smooth(0,.125,u);
+ // One uninterrupted, slow wind-borne descent toward the approaching cup.
+ const pathX=[[0,start.x/w],[.12,.43],[.20,.62],[.31,.36],[.40,.55],[.50,.61],[.61,.44],[.72,.51],[.82,.49],[1,.49]];
+ const pathY=[[0,start.y/h],[.12,.25],[.20,.34],[.31,.22],[.40,.25],[.50,.26],[.61,.32],[.72,.39],[.82,.46],[1,.46]];
+ const baseX=track(pathX,u)*w,baseY=track(pathY,u)*h;
+ const wind=smooth(.055,.13,u)*(1-smooth(.70,.84,u));
+ const align=smooth(.62,.82,u);
+ const leafX=baseX+(liquidX-baseX)*align*.75+Math.sin(time*.9+u*29)*min*.043*wind;
+ const leafY=baseY+Math.sin(time*1.25+u*27)*min*.022*wind;
+ const drying=smooth(.14,.57,u);
+ const leafSize=(start.size+(min*.32-start.size)*rise)*(1-.33*drying)*(1-.48*smooth(.48,.82,u));
+ const angle=start.angle+u*4.4+Math.sin(u*27+time*1.3)*.36*wind;
+ const leafAlpha=(start.alpha+(1-start.alpha)*smooth(0,.08,u))*(1-smooth(.79,.85,u));
+ drawShoot({x:leafX,y:leafY,size:leafSize,angle,alpha:leafAlpha},drying);
+ // Irregular dried leaf fragments fly apart and fall into the initially clear water.
+ if(u>.79&&brownShoot.complete&&brownShoot.naturalWidth){
+   const iw=brownShoot.naturalWidth,ih=brownShoot.naturalHeight;
+   for(let j=0;j<34;j++){
+     const r1=(Math.sin(j*12.9898+2)*43758.5453)%1,r2=(Math.sin(j*78.233+5)*12543.54)%1;
+     const a=Math.abs(r1),b=Math.abs(r2),split=.79+(j%9)*.005,land=.89+(j%8)*.006;
+     const f=clamp((u-split)/(land-split));if(u<split||f>=1)continue;
+     const bx=track(pathX,split)*w;
+     const originX=bx+(liquidX-bx)*smooth(.62,.82,split)*.75;
+     const originY=track(pathY,split)*h;
+     const arc=Math.sin(Math.PI*f);
+     const px=originX+(liquidX-originX)*f+(a-.5)*min*.12*arc+(a-.5)*min*.06*f;
+     const py=originY+(liquidY-originY)*f*f+(b-.65)*min*.12*arc;
+     const sz=min*(.012+a*.017)*(1-.29*f);
+     ctx.save();ctx.translate(px,py);ctx.rotate(j*1.3+f*(2+b*5));
+     ctx.globalAlpha=smooth(0,.11,f)*(1-smooth(.92,1,f));
+     ctx.beginPath();ctx.moveTo(-sz*.58,-sz*.22);ctx.lineTo(-sz*.15,-sz*.54);ctx.lineTo(sz*.49,-sz*.29);ctx.lineTo(sz*.40,sz*.42);ctx.lineTo(-sz*.24,sz*.5);ctx.closePath();ctx.clip();
+     ctx.fillStyle=j%3===0?'#8f4624':'#4c2515';ctx.fillRect(-sz,-sz,sz*2,sz*2);
+     ctx.drawImage(brownShoot,iw*(.12+.32*a),ih*(.08+.25*b),iw*.085,ih*.12,-sz*.6,-sz*.6,sz*1.2,sz*1.2);
+     ctx.restore();
+   }
+ }
+ // Ripples follow the staggered impact of the falling tea particles.
+ if(u>.89){
+  const t=clamp((u-.89)/.11),rx=Math.min(dw*(portrait?.22:.14),w*.33),ry=rx*.64;
+  ctx.save();
+  for(let j=0;j<5;j++){
+    const q=clamp(t*1.8-j*.21);if(q<=0||q>=1)continue;
+    ctx.globalAlpha=(1-q)*.43;ctx.strokeStyle=j%2?'#eec08a':'#ffd498';
+    ctx.lineWidth=Math.max(1,min*.002)*(1-q*.6);
+    ctx.beginPath();ctx.ellipse(liquidX,liquidY,rx*q,ry*q,0,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+ }
+}
+const labels=[
+['A journey into the mist','The beloved taste from the mist-covered mountains','From the Hills, With Love.'],
+['Sabaragamuwa · Sri Lanka','Misty mountains — Sabaragamuwa','One mist. One taste.'],
+['Misty mountains · Waterfalls and forest','Through the mountain mist…',''],
+['Beyond the mist','Inside the misty mountains','The hidden tea land.'],
+['SABRA Ceylon Tea','Fresh leaves. Bold taste. Full aroma.','From the Hills, With Love.'],
+['The people behind the leaves','Harvested by hand.',''],
+['','A smile in every leaf.',''],
+['','Harvested by hand, with care.',''],
+['','Fresh leaves, picked at the right time.',''],
+['','Carried by the wind, bringing life to your day.',''],
+['',"From Sabaragamuwa's hills to your cup.",'The beloved taste from the mist-covered mountains']
+];
+const bounds=[0,.18,.36,.73,.88,1.04,1.23,1.39,1.60,harvestEnd,harvestEnd+(end-harvestEnd)*.35,end+.01];
+const finalCTA=document.getElementById('final-cta'),continueShop=document.getElementById('continue-shop');
+const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
+const chapterProgress=k=>k===0?0:k===10?end:(bounds[k]+bounds[k+1])/2;
+function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
+function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
+let moving=false,queued=[],wheelTimer=0,wheelActive=false,navEpoch=0;
+function goShop(){queued=[];moving=false;navEpoch++;document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
+function runStep(){
+ if(moving||!queued.length)return;
+ const dir=queued.shift(),k=chapterAt(target),next=k+dir;
+ if(next>10){goShop();return;}if(next<0){queued=[];return;}
+ moving=true;const epoch=++navEpoch,from=scrollY,dest=toScroll(chapterProgress(next)),duration=paused?1:Math.max(650,Math.min(1900,Math.abs(dest-from)/innerHeight*350)),beg=performance.now();
+ function tick(now){if(epoch!==navEpoch)return;const t=clamp((now-beg)/duration),ease=t*t*(3-2*t);window.scrollTo(0,from+(dest-from)*ease);if(t<1){requestAnimationFrame(tick);}else{scroll();moving=false;runStep();}}
+ requestAnimationFrame(tick);
+}
+function step(dir){queued.push(dir);runStep();}
+function inJourney(){return scrollY<=journeyMax()+2;}
+window.addEventListener('wheel',e=>{if(e.ctrlKey||!inJourney()||Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;e.preventDefault();if(!wheelActive){wheelActive=true;step(e.deltaY>0?1:-1);}clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>wheelActive=false,180);},{passive:false});
+let touchStart=null;
+window.addEventListener('touchstart',e=>{if(inJourney()&&!e.target.closest?.('a,button,input,textarea'))touchStart=e.touches[0].clientY;else touchStart=null;},{passive:true});
+window.addEventListener('touchmove',e=>{if(touchStart!==null&&inJourney())e.preventDefault();},{passive:false});
+window.addEventListener('touchend',e=>{if(touchStart===null)return;const d=touchStart-e.changedTouches[0].clientY;touchStart=null;if(Math.abs(d)>30)step(d>0?1:-1);},{passive:true});
+window.addEventListener('keydown',e=>{if(!inJourney()||e.target.closest?.('a,button,input,textarea,select'))return;const down=['ArrowDown','PageDown',' '],up=['ArrowUp','PageUp'];if(!down.includes(e.key)&&!up.includes(e.key))return;e.preventDefault();if(!e.repeat)step(up.includes(e.key)||e.shiftKey?-1:1);});
+for(const a of [finalCTA,continueShop])a.addEventListener('click',e=>{e.preventDefault();goShop();});
+function frame(t){let dt=Math.min(40,t-last||16);last=t;if(!paused)time+=dt*.001;p+= (target-p)*Math.min(1,dt*.013);if(Math.abs(target-p)<.00015)p=target;
+ctx.fillStyle='#284c3d';ctx.fillRect(0,0,w,h);
+let drift=Math.sin(time*.35)*.009;
+ // The mist only drifts through the continuous terrain. It never hides a cut.
+ const original=Math.min(p,1);
+ const dense=smooth(.40,.59,original)*(1-smooth(.66,.83,original));
+ const ascent=clamp(p-harvestEnd);
+ const pose=fly(world,Math.min(p,harvestEnd),p<=harvestEnd,ascent);
+ if(p>harvestEnd)cupScene(p,pose);
+ let ambient=1-smooth(1,1.18,p);
+ let mist=(.14+dense*.38)*ambient;
+ for(let j=0;j<5;j++){
+   let shift=((time*(.011+j*.004)+j*.27)%1)*w;
+   let yy=h*(.03+j*.2+drift);
+   ctx.globalAlpha=mist*(j===2?.85:.43);
+   ctx.drawImage(fog,-shift,yy-h*.18,w*1.4,h*.7);
+   ctx.drawImage(fog,w*1.4-shift,yy-h*.18,w*1.4,h*.7);
+ }
+ ctx.globalAlpha=1;
+{ctx.globalAlpha=(1-dense*.75)*.70*ambient;ctx.strokeStyle='#182c27';ctx.lineWidth=Math.max(.8,w/1400);for(let j=0;j<7;j++){let x=((time*.014+j*.032+.12)%1.2-.1)*w,y=(.19+j*.012+Math.sin(time*.4+j)*.016)*h;let s=Math.max(3,w*.004),flap=Math.sin(time*4+j)*s*.55;ctx.beginPath();ctx.moveTo(x-s,y+flap);ctx.quadraticCurveTo(x-s*.5,y-s*.45,x,y);ctx.quadraticCurveTo(x+s*.5,y-s*.45,x+s,y+flap);ctx.stroke()}ctx.globalAlpha=1}
+let k=chapterAt(p);if(k!==current){current=k;document.getElementById('hero-diamond').hidden=k!==0;eyebrow.textContent=window.sabraI18n.t(labels[k][0]);heading.textContent=window.sabraI18n.t(labels[k][1]);heading.classList.toggle('sinhala',window.sabraI18n.lang==='si');sub.textContent=window.sabraI18n.t(labels[k][2]);chapter.textContent=String(k+1).padStart(2,'0')+' / 11';copy.classList.toggle('harvest-copy',k>=5);copy.classList.toggle('final-copy',k===10);dots.forEach((x,j)=>x.classList.toggle('on',j<=k))}
+let fade=(k===0?1:smooth(bounds[k],bounds[k]+.035,p))*(k===10?1:1-smooth(bounds[k+1]-.035,bounds[k+1],p));copy.style.opacity=fade;copy.style.transform='translate(-50%,-50%) translateY('+((1-fade)*10)+'px)';leaf.style.top=p/end*100+'%';hint.hidden=k===10;continueShop.hidden=k!==10;finalCTA.hidden=k!==10;requestAnimationFrame(frame)}
+addEventListener('sabra-language',()=>{current=-1;});
+requestAnimationFrame(frame);
+})();

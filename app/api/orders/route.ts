@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { isRequestId, parseOrder, whatsappLink } from "@/lib/order";
+import { parseOrder, resolveRequestId, whatsappLink } from "@/lib/order";
 
 export const runtime = "nodejs";
 const maxBodyBytes = 8192;
@@ -38,11 +38,11 @@ export async function POST(request: Request) {
     return answer({ error: "invalid" }, 400);
   }
 
-  const requestId = request.headers.get("idempotency-key");
-  if (!isRequestId(requestId)) return answer({ error: "invalid" }, 400);
-  let order;
-  try { order = parseOrder(await readBody(request)); } catch { return answer({ error: "invalid" }, 400); }
-  if (!order) return answer({ error: "invalid" }, 400);
+  let input: unknown;
+  try { input = await readBody(request); } catch { return answer({ error: "invalid" }, 400); }
+  const requestId = resolveRequestId(input, request.headers.get("idempotency-key"));
+  const order = parseOrder(input);
+  if (!requestId || !order) return answer({ error: "invalid" }, 400);
 
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     if (data === "limited") return answer({ error: "limited" }, 429, { "Retry-After": "60" });
     if (data === "conflict") return answer({ error: "invalid" }, 400);
     if (typeof data !== "string" || !/^SABRA-[A-F0-9]{16}$/.test(data)) return answer({ error: "unavailable" }, 503);
-    return answer({ reference: data, whatsappUrl: whatsappLink(process.env.SABRA_WHATSAPP_NUMBER, data) }, 201);
+    return answer({ id: data, reference: data, whatsappUrl: whatsappLink(process.env.SABRA_WHATSAPP_NUMBER, data) }, 201);
   } catch {
     return answer({ error: "unavailable" }, 503);
   }
