@@ -1,0 +1,131 @@
+{
+  "site": {
+    "skip": "Skip to Our Tea",
+    "language": "Website language",
+    "origin": "Sabaragamuwa · Sri Lanka",
+    "pause": "Pause environmental motion",
+    "play": "Resume environmental motion",
+    "explore": "Scroll to explore",
+    "journey": "Journey from the mist-covered mountains to the tea fields",
+    "next": "Scroll to the next step",
+    "discover": "Scroll to discover more"
+  },
+  "opening": {
+    "kicker": "A journey into the mist",
+    "title": "The beloved taste from the mist-covered mountains",
+    "subtitle": "From the Hills, With Love."
+  },
+  "journey": {
+    "mountains": "Misty mountains — Sabaragamuwa",
+    "forest": "Through the forest",
+    "valley": "Into the valley",
+    "plantation": "The tea fields",
+    "harvest": "Handpicked on the hills",
+    "basket": "Fresh from the field",
+    "leaf": "The journey of a tea leaf",
+    "dry": "From fresh leaf to black tea",
+    "water": "Into hot water",
+    "cup": "From the Hills, With Love."
+  },
+  "shop": {
+    "title": "Our Tea",
+    "product": "Black Tea — Sabaragamuwa — Net Wt. 100g",
+    "grade": "Grade",
+    "origin": "Origin",
+    "region": "Sabaragamuwa",
+    "weight": "Weight",
+    "stock": "Stock",
+    "price": "Price",
+    "pending": "To be confirmed",
+    "order": "Order on WhatsApp",
+    "note": "Order requests are saved first. WhatsApp confirmation is pending the business contact number."
+  },
+  "brew": {
+    "kicker": "The SABRA ritual",
+    "title": "How to Brew",
+    "intro": "From our hills to your cup. Scroll through the five steps to make a perfect cup of Sabra.",
+    "stage": "The art of brewing",
+    "storage": "Storage",
+    "storageNote": "Keep in a cool, dry place, away from sunlight, in an airtight container.",
+    "steps": {
+      "a": {
+        "title": "Measure your tea.",
+        "text": "Open your SABRA pack and measure one teaspoon of black tea per cup."
+      },
+      "b": {
+        "title": "Heat your water.",
+        "text": "Bring fresh water to a boil."
+      },
+      "c": {
+        "title": "Add tea and steep.",
+        "text": "Pour the hot water over the tea and let it steep to your preferred strength."
+      },
+      "d": {
+        "title": "Strain into your cup.",
+        "text": "Use a strainer to separate the tea leaves."
+      },
+      "e": {
+        "title": "Make it yours.",
+        "text": "Add milk or sugar to taste, or enjoy it plain."
+      }
+    }
+  },
+  "why": {
+    "title": "Why Sabra",
+    "kicker": "The character of our tea",
+    "stories": {
+      "a": {
+        "tag": "Real Ceylon tea",
+        "title": "Rooted in Sabaragamuwa.",
+        "text": "Pure black tea, from Sabaragamuwa."
+      },
+      "b": {
+        "tag": "Freshness",
+        "title": "Keep the aroma.",
+        "text": "Close the pack after use and store it in a cool, dry place."
+      },
+      "c": {
+        "tag": "Character",
+        "title": "A rich amber cup.",
+        "text": "Brew to your preferred strength and enjoy it your way."
+      },
+      "d": {
+        "tag": "Grade",
+        "title": "Tea grade",
+        "text": "To be confirmed."
+      },
+      "e": {
+        "tag": "Dates",
+        "title": "Check the pack.",
+        "text": "Refer to the pack for the markings and dates on your tea."
+      },
+      "f": {
+        "tag": "Value",
+        "title": "100g of SABRA Black Tea.",
+        "text": "Price and stock are to be confirmed."
+      }
+    }
+  },
+  "order": {
+    "title": "Order",
+    "intro": "Request SABRA Black Tea in 100g packs. Price and stock are to be confirmed. No online payment.",
+    "note": "Contact details to be added. A saved request is not a confirmed order.",
+    "name": "Name",
+    "phone": "Phone",
+    "quantity": "Quantity (100g packs)",
+    "address": "Delivery address",
+    "privacy": "Your details will be stored to process your order request. WhatsApp confirmation is pending the business number.",
+    "submit": "Save order request",
+    "saving": "Saving…",
+    "success": "Order request saved.",
+    "reference": "Request reference",
+    "whatsapp": "Continue on WhatsApp",
+    "invalid": "Please check the details and try again.",
+    "limited": "Please wait a minute before sending another request.",
+    "unavailable": "Ordering is temporarily unavailable. Please try again later."
+  },
+  "contact": {
+    "title": "Contact",
+    "note": "Contact details to be added."
+  }
+}
