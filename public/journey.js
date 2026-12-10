@@ -409,8 +409,9 @@ const chapterAt=v=>{let k=0;while(k<10&&v>=bounds[k+1])k++;return k;};
 function journeyMax(){return Math.max(1,journey.offsetHeight-c.clientHeight)}
 function toScroll(v){const max=journeyMax(),origin=Math.max(1,max-innerHeight*18.5);return v<=1?v*origin:origin+(v-1)/(end-1)*(max-origin);}
 const entryScene=new URLSearchParams(location.search).get('scene');
-if(entryScene==='harvest'||entryScene==='waterfall'){
- window.scrollTo(0,toScroll(entryScene==='harvest'?1.19:.35));scroll();p=target;
+const entryProgress=new Map([['harvest',1.19],['waterfall',.35],['tea-rows',.94]]).get(entryScene);
+if(entryProgress!==undefined){
+ window.scrollTo(0,toScroll(entryProgress));scroll();p=target;
 }
 function goShop(){document.getElementById('shop').scrollIntoView({behavior:paused?'instant':'smooth'});}
 for(const a of [finalCTA,continueShop])a.addEventListener('click',e=>{e.preventDefault();goShop();});
