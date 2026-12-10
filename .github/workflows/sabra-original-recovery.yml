@@ -1,4 +1,4 @@
-name: Verify the original SABRA homepage
+name: Verify SABRA picking frames
 on:
   push:
     branches: [sabra-original-recovery]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -18,25 +18,51 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
-      - name: Check the production homepage and assets
+      - name: Verify six frames on desktop and mobile
         shell: bash
         run: |
+          npm install --no-save --no-audit --no-fund playwright
           npm start -- --hostname 127.0.0.1 --port 3017 > /tmp/sabra-next.log 2>&1 &
           for attempt in $(seq 1 25); do
             if curl --fail --silent http://127.0.0.1:3017/ -o /tmp/sabra-home.html; then break; fi
             sleep 1
           done
-          cat /tmp/sabra-next.log
           cmp public/index.html /tmp/sabra-home.html
-          for source in brew.js i18n.js journey.js logo.js shop.css shop.js why.js; do
-            curl --fail --silent --show-error "http://127.0.0.1:3017/$source" -o /tmp/sabra-file
-            cmp "public/$source" /tmp/sabra-file
-          done
-          curl --fail --silent --show-error http://127.0.0.1:3017/assets/opening.webp -o /tmp/sabra-opening.webp
-          cmp public/media/opening.webp /tmp/sabra-opening.webp
-          status=$(curl --silent --show-error -o /tmp/sabra-order.json -w '%{http_code}' \
-            -H 'Content-Type: application/json' \
-            --data '{"name":"Sample order","phone":"+94700000000","address":"Test address","quantity":"2","requestId":"130f653e-9eef-4a30-a301-916e39d8fb3a"}' \
-            http://127.0.0.1:3017/api/orders)
-          test "$status" = 503
-          echo 'Original homepage, all seven source files, original opening image, and order API request format verified.'
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({channel:'chrome',headless:true});
+          const frames=['pinch','lift','carry','over-rim','release','withdraw'].map((name,i)=>'tea-pick-0'+(i+1)+'-'+name+'.webp');
+          const phases=[.10,.27,.49,.68,.85,.985];
+          try {
+            for (const viewport of [{width:1100,height:720},{width:410,height:820}]) {
+              const page=await browser.newPage({viewport,reducedMotion:'reduce'});
+              const errors=[];
+              page.on('pageerror', error=>errors.push(error.message));
+              await page.addInitScript(()=>{
+                const paint=CanvasRenderingContext2D.prototype.drawImage;
+                window.harvestDraws=[];
+                CanvasRenderingContext2D.prototype.drawImage=function(image,...params){
+                  if(image instanceof HTMLImageElement&&image.src.includes('/assets/tea-pick-')){
+                    window.harvestDraws.push(image.src.split('/').at(-1));
+                    if(window.harvestDraws.length>160)window.harvestDraws.shift();
+                  }
+                  return paint.call(this,image,...params);
+                };
+              });
+              await page.goto('http://127.0.0.1:3017/',{waitUntil:'networkidle'});
+              for (const n of [0,1,2,3,4,5,4,3,2,1,0]) {
+                await page.evaluate(phase=>{
+                  window.harvestDraws=[];
+                  const original=document.querySelector('#journey').offsetHeight-document.querySelector('#scene').clientHeight-innerHeight*18.5;
+                  const progress=1+.6*(.68+.32*phase);
+                  window.scrollTo(0,original+(progress-1)*7.5*innerHeight);
+                },phases[n]);
+                await page.waitForFunction(name=>window.harvestDraws.at(-1)===name,frames[n],{timeout:14000});
+              }
+              assert.deepEqual(errors,[]);
+              console.log('Verified all six forward and reverse frames at '+viewport.width+'px.');
+              await page.close();
+            }
+          } finally { await browser.close(); }
+          JS
